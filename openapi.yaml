@@ -1,0 +1,819 @@
+openapi: 3.0.3
+info:
+  title: iVehicle API
+  version: 0.1.0
+  description: |
+    Backend chung cho app khách hàng, app kỹ thuật viên và web nội bộ.
+    Mọi lỗi trả về dạng `Error`. Mọi endpoint (trừ /health, /auth/*, /docs) cần `Authorization: Bearer <token>`.
+servers:
+  - url: http://localhost:3000
+security:
+  - bearer: []
+tags:
+  - name: Health
+  - name: Auth
+  - name: Jobs
+  - name: Dispatch
+  - name: Field
+  - name: Stock
+  - name: Admin
+  - name: Reports
+  - name: Realtime
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      security: []
+      responses:
+        '200':
+          description: Server và cơ sở dữ liệu hoạt động
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { status: { type: string, example: ok } }
+
+  /auth/staff/login:
+    post:
+      tags: [Auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 1 }
+      responses:
+        '200': { $ref: '#/components/responses/AuthResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /auth/customer/otp:
+    post:
+      tags: [Auth]
+      security: []
+      description: Gửi mã OTP. Bản đầu là giả lập, chỉ chạy khi NODE_ENV khác production.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, example: '+84901234567' }
+      responses:
+        '204': { description: Đã gửi mã }
+        '400': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+
+  /auth/customer/verify:
+    post:
+      tags: [Auth]
+      security: []
+      description: Xác nhận OTP. Tạo khách mới nếu số điện thoại chưa có.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, code]
+              properties:
+                phone: { type: string }
+                code: { type: string }
+                full_name: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/AuthResult' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '501': { $ref: '#/components/responses/Error' }
+
+  /me:
+    get:
+      tags: [Auth]
+      responses:
+        '200':
+          description: Người dùng hiện tại
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Principal' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /jobs:
+    post:
+      tags: [Jobs]
+      description: Khách tạo việc cho mình; điều phối tạo thay khách và phải gửi customer_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/JobCreate' }
+      responses:
+        '201':
+          description: Đã tạo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Jobs]
+      description: Khách thấy việc của mình; kỹ thuật viên thấy việc gán cho xe của mình; điều phối và quản trị thấy tất cả.
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/JobStatus' } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: Danh sách, mới nhất trước
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Job' } }
+                  total: { type: integer }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}:
+    get:
+      tags: [Jobs]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Chi tiết việc kèm dòng thời gian, phụ tùng đã dùng và ảnh
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JobDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/cancel:
+    post:
+      tags: [Jobs]
+      description: Khách (việc của mình) hoặc điều phối. Chỉ huỷ được khi đang new, assigned hoặc accepted.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/assign:
+    post:
+      tags: [Dispatch]
+      description: Điều phối gán xe. new → assigned.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vehicle_id]
+              properties:
+                vehicle_id: { type: string, format: uuid }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /vehicles:
+    get:
+      tags: [Dispatch]
+      description: Danh sách xe cứu hộ đang hoạt động. Có near_job thì kèm distance_km (haversine) và sắp xếp gần nhất trước.
+      parameters:
+        - { name: near_job, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Danh sách xe
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Vehicle' } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /vehicles/{id}/location:
+    put:
+      tags: [Field]
+      description: Kỹ thuật viên cập nhật vị trí xe của mình.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [lat, lng]
+              properties:
+                lat: { type: number, minimum: -90, maximum: 90 }
+                lng: { type: number, minimum: -180, maximum: 180 }
+      responses:
+        '200':
+          description: Đã cập nhật
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Vehicle' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/accept:
+    post:
+      tags: [Field]
+      description: assigned → accepted.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/reject:
+    post:
+      tags: [Field]
+      description: Kỹ thuật viên từ chối. assigned → new, bỏ gán xe.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/status:
+    post:
+      tags: [Field]
+      description: Cập nhật trạng thái trên đường và tại hiện trường.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [en_route, arrived, in_progress, towing_needed] }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/complete:
+    post:
+      tags: [Field]
+      description: in_progress → completed.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/photos:
+    post:
+      tags: [Field]
+      description: Xin URL tải ảnh lên. Khách (việc của mình) hoặc kỹ thuật viên (việc của xe mình).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content_type]
+              properties:
+                content_type: { type: string, enum: [image/jpeg, image/png, image/heic] }
+      responses:
+        '201':
+          description: URL tải lên có chữ ký
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  photo_id: { type: string, format: uuid }
+                  upload_url: { type: string }
+                  expires_at: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/parts:
+    post:
+      tags: [Stock]
+      description: |
+        Kỹ thuật viên ghi phụ tùng đã dùng, trừ từ kho của xe được gán. Không đủ hàng trả 409 insufficient_stock.
+        Phụ tùng không khớp dòng xe của khách vẫn được ghi nhưng có cảnh báo trong `warnings`.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_id, qty]
+              properties:
+                part_id: { type: string, format: uuid }
+                qty: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Đã ghi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  movement: { $ref: '#/components/schemas/StockMovement' }
+                  warnings: { type: array, items: { type: string } }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /stock:
+    get:
+      tags: [Stock]
+      description: Tồn kho. Kỹ thuật viên chỉ thấy kho xe của mình.
+      parameters:
+        - { name: location_id, in: query, schema: { type: string, format: uuid } }
+        - { name: part_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Tồn kho
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/StockLevel' } }
+
+  /stock/transfers:
+    post:
+      tags: [Stock]
+      description: Thủ kho điều chuyển giữa hai vị trí.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_id, qty, from_location_id, to_location_id]
+              properties:
+                part_id: { type: string, format: uuid }
+                qty: { type: integer, minimum: 1 }
+                from_location_id: { type: string, format: uuid }
+                to_location_id: { type: string, format: uuid }
+                note: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/StockMovement' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /stock/adjustments:
+    post:
+      tags: [Stock]
+      description: Thủ kho điều chỉnh (kiểm kê, nhập hàng). delta dương là thêm, âm là bớt. Là cách duy nhất để sửa sai.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_id, location_id, delta, note]
+              properties:
+                part_id: { type: string, format: uuid }
+                location_id: { type: string, format: uuid }
+                delta: { type: integer, not: { enum: [0] } }
+                note: { type: string, minLength: 1 }
+      responses:
+        '201': { $ref: '#/components/responses/StockMovement' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /stock/replenishment-requests:
+    post:
+      tags: [Stock]
+      description: Kỹ thuật viên đề xuất bổ sung cho xe mình; thủ kho gửi kèm vehicle_id.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [part_id, qty]
+              properties:
+                part_id: { type: string, format: uuid }
+                qty: { type: integer, minimum: 1 }
+                vehicle_id: { type: string, format: uuid }
+                note: { type: string }
+      responses:
+        '201': { $ref: '#/components/responses/Replenishment' }
+        '400': { $ref: '#/components/responses/Error' }
+    get:
+      tags: [Stock]
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, rejected] } }
+      responses:
+        '200':
+          description: Danh sách đề xuất
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ReplenishmentRequest' } }
+
+  /stock/replenishment-requests/{id}/approve:
+    post:
+      tags: [Stock]
+      description: Thủ kho duyệt. Tạo giao dịch transfer từ kho trung tâm sang xe. Kho trung tâm thiếu hàng trả 409.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Replenishment' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /stock/replenishment-requests/{id}/reject:
+    post:
+      tags: [Stock]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Replenishment' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /staff:
+    get:
+      tags: [Admin]
+      responses:
+        '200':
+          description: Danh sách nhân sự
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Staff' } }
+    post:
+      tags: [Admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, full_name, role, password]
+              properties:
+                email: { type: string, format: email }
+                full_name: { type: string, minLength: 1 }
+                role: { $ref: '#/components/schemas/StaffRole' }
+                password: { type: string, minLength: 10 }
+      responses:
+        '201': { $ref: '#/components/responses/Staff' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /staff/{id}/role:
+    patch:
+      tags: [Admin]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/StaffRole' }
+      responses:
+        '200': { $ref: '#/components/responses/Staff' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /staff/{id}/vehicle:
+    put:
+      tags: [Admin]
+      description: Gán kỹ thuật viên vào xe; vehicle_id null để bỏ gán.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vehicle_id]
+              properties:
+                vehicle_id: { type: string, format: uuid, nullable: true }
+      responses:
+        '200': { $ref: '#/components/responses/Staff' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /staff/{id}/lock:
+    post:
+      tags: [Admin]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Staff' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /staff/{id}/unlock:
+    post:
+      tags: [Admin]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Staff' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /audit-logs:
+    get:
+      tags: [Admin]
+      parameters:
+        - { name: entity_type, in: query, schema: { type: string } }
+        - { name: entity_id, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: Nhật ký, mới nhất trước
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/AuditLog' } }
+                  total: { type: integer }
+
+  /reports/kpis:
+    get:
+      tags: [Reports]
+      description: Chỉ số trên các việc tạo trong [from, to). Công thức ở docs/KPI.md.
+      parameters:
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200':
+          description: Chỉ số
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Kpis' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /events:
+    get:
+      tags: [Realtime]
+      description: |
+        Server-Sent Events. Mỗi sự kiện có `event:` là một trong job.created, job.assigned,
+        job.status_changed, vehicle.location_updated, stock.low và `data:` là JSON.
+        Mỗi người dùng chỉ nhận sự kiện họ được phép thấy.
+      responses:
+        '200':
+          description: Luồng sự kiện
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Limit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Offset: { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+
+  responses:
+    Error:
+      description: Lỗi
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    AuthResult:
+      description: Đăng nhập thành công
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              token: { type: string }
+              principal: { $ref: '#/components/schemas/Principal' }
+    Job:
+      description: Việc sau khi đổi
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Job' }
+    StockMovement:
+      description: Giao dịch đã ghi
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/StockMovement' }
+    Replenishment:
+      description: Đề xuất
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ReplenishmentRequest' }
+    Staff:
+      description: Nhân sự
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Staff' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum: [validation_error, unauthorized, forbidden, not_found, invalid_transition,
+                     insufficient_stock, conflict, not_implemented, internal]
+            message: { type: string }
+            details: {}
+
+    StaffRole: { type: string, enum: [dispatcher, technician, warehouse, admin] }
+    JobStatus:
+      type: string
+      enum: [new, assigned, accepted, en_route, arrived, in_progress, completed, towing_needed, cancelled]
+
+    Principal:
+      type: object
+      properties:
+        kind: { type: string, enum: [customer, staff] }
+        id: { type: string, format: uuid }
+        role: { type: string, enum: [customer, dispatcher, technician, warehouse, admin] }
+        vehicle_id: { type: string, format: uuid, nullable: true }
+
+    Note:
+      type: object
+      properties:
+        note: { type: string, maxLength: 2000 }
+
+    JobCreate:
+      type: object
+      required: [lat, lng, description]
+      properties:
+        customer_id: { type: string, format: uuid, description: Bắt buộc khi điều phối tạo }
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+        address: { type: string, maxLength: 500 }
+        description: { type: string, minLength: 1, maxLength: 2000 }
+        vehicle_make: { type: string, maxLength: 100 }
+        vehicle_model: { type: string, maxLength: 100 }
+        vehicle_plate: { type: string, maxLength: 20 }
+
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        customer_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/JobStatus' }
+        lat: { type: number }
+        lng: { type: number }
+        address: { type: string, nullable: true }
+        description: { type: string }
+        vehicle_make: { type: string, nullable: true }
+        vehicle_model: { type: string, nullable: true }
+        vehicle_plate: { type: string, nullable: true }
+        assigned_vehicle_id: { type: string, format: uuid, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    JobEvent:
+      type: object
+      properties:
+        id: { type: integer }
+        from_status: { allOf: [{ $ref: '#/components/schemas/JobStatus' }], nullable: true }
+        to_status: { $ref: '#/components/schemas/JobStatus' }
+        actor_kind: { type: string, enum: [customer, staff, system] }
+        actor_id: { type: string, format: uuid, nullable: true }
+        vehicle_id: { type: string, format: uuid, nullable: true }
+        note: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    JobDetail:
+      allOf:
+        - { $ref: '#/components/schemas/Job' }
+        - type: object
+          properties:
+            events: { type: array, items: { $ref: '#/components/schemas/JobEvent' } }
+            parts: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }
+            photos:
+              type: array
+              items:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  url: { type: string }
+                  created_at: { type: string, format: date-time }
+
+    Vehicle:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        plate: { type: string }
+        name: { type: string }
+        location_id: { type: string, format: uuid }
+        last_lat: { type: number, nullable: true }
+        last_lng: { type: number, nullable: true }
+        last_seen_at: { type: string, format: date-time, nullable: true }
+        active: { type: boolean }
+        distance_km: { type: number, nullable: true, description: Chỉ có khi gửi near_job }
+
+    StockLevel:
+      type: object
+      properties:
+        part_id: { type: string, format: uuid }
+        sku: { type: string }
+        part_name: { type: string }
+        location_id: { type: string, format: uuid }
+        location_name: { type: string }
+        location_kind: { type: string, enum: [central, vehicle] }
+        qty: { type: integer }
+        reorder_point: { type: integer }
+
+    StockMovement:
+      type: object
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [receive, issue_to_job, transfer, adjust] }
+        part_id: { type: string, format: uuid }
+        qty: { type: integer }
+        from_location_id: { type: string, format: uuid, nullable: true }
+        to_location_id: { type: string, format: uuid, nullable: true }
+        job_id: { type: string, format: uuid, nullable: true }
+        created_by: { type: string, format: uuid, nullable: true }
+        note: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    ReplenishmentRequest:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        part_id: { type: string, format: uuid }
+        qty: { type: integer }
+        to_location_id: { type: string, format: uuid }
+        status: { type: string, enum: [pending, approved, rejected] }
+        requested_by: { type: string, format: uuid }
+        decided_by: { type: string, format: uuid, nullable: true }
+        decided_at: { type: string, format: date-time, nullable: true }
+        movement_id: { type: integer, nullable: true }
+        note: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    Staff:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        full_name: { type: string }
+        role: { $ref: '#/components/schemas/StaffRole' }
+        vehicle_id: { type: string, format: uuid, nullable: true }
+        locked_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    AuditLog:
+      type: object
+      properties:
+        id: { type: integer }
+        actor_kind: { type: string, enum: [customer, staff, system] }
+        actor_id: { type: string, format: uuid, nullable: true }
+        action: { type: string }
+        entity_type: { type: string }
+        entity_id: { type: string }
+        detail: { type: object }
+        created_at: { type: string, format: date-time }
+
+    Kpis:
+      type: object
+      properties:
+        from: { type: string, format: date-time, nullable: true }
+        to: { type: string, format: date-time, nullable: true }
+        total_jobs: { type: integer }
+        avg_response_minutes: { type: number, nullable: true }
+        onsite_resolution_rate: { type: number, nullable: true }
+        parts_fulfillment_rate: { type: number, nullable: true }
+        notes: { type: array, items: { type: string } }
