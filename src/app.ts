@@ -7,6 +7,8 @@ import { jobRoutes } from './routes/jobs.js';
 import { dispatchRoutes } from './routes/dispatch.js';
 import { fieldRoutes } from './routes/field.js';
 import { stockRoutes } from './routes/stock.js';
+import { adminRoutes } from './routes/admin.js';
+import { reportRoutes } from './routes/reports.js';
 
 export async function buildApp(opts: FastifyServerOptions = {}) {
   const app = Fastify({ logger: { redact: ['req.headers.authorization'] }, ...opts });
@@ -28,6 +30,8 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   await app.register(dispatchRoutes);
   await app.register(fieldRoutes);
   await app.register(stockRoutes);
+  await app.register(adminRoutes);
+  await app.register(reportRoutes);
 
   return app;
 }

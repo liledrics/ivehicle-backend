@@ -25,3 +25,6 @@ Mỗi dòng: quyết định — lý do.
 - Tương thích phụ tùng: không chặn, chỉ cảnh báo; so khớp hãng và dòng xe không phân biệt hoa thường; phụ tùng không có dòng `part_compatibility` coi là dùng chung.
 - Thêm `POST /stock/adjustments` (delta âm/dương, bắt buộc ghi chú) — quy tắc 2 cần một đường sửa sai; nhập hàng vào kho cũng đi qua đây.
 - Điều chỉnh và điều chuyển không ghi `audit_log` — chính `stock_movement` đã lưu người làm và thời điểm; duyệt/từ chối đề xuất thì có ghi.
+- Admin không tự khoá hay tự đổi vai trò của mình — tránh hệ thống mất quản trị viên cuối cùng.
+- Đổi vai trò khỏi `technician` thì bỏ gán xe; chỉ kỹ thuật viên được gán xe.
+- `GET /reports/kpis` cho admin và điều phối; `parts_fulfillment_rate` là số thay thế (tỷ lệ duyệt đề xuất bổ sung), xem `docs/KPI.md`.
