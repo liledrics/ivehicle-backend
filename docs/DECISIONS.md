@@ -33,3 +33,5 @@ Mỗi dòng: quyết định — lý do.
 - Khách nhận `vehicle.location_updated` của xe đang phục vụ việc mình (từ `accepted` tới `in_progress`).
 - `stock.low` phát mỗi lần xuất hàng làm tồn còn lại ≤ `reorder_point` của phụ tùng, gửi thủ kho và admin.
 - Bus sự kiện trong tiến trình — đủ cho một instance; nhiều instance cần LISTEN/NOTIFY hoặc Redis.
+- Swagger UI ở `/docs` đọc thẳng `openapi.yaml` (chế độ static của `@fastify/swagger`); kiểm thử hợp đồng so hai chiều đường dẫn trong tệp với route đã đăng ký.
+- `db:seed` chạy lại được nhiều lần; tồn kho mẫu nhập bằng giao dịch `receive`, không ghi thẳng `stock_level`.

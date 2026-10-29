@@ -1,3 +1,6 @@
+import { fileURLToPath } from 'node:url';
+import swagger from '@fastify/swagger';
+import swaggerUi from '@fastify/swagger-ui';
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { logPush, startNotifier, type PushProvider } from './push.js';
 import { prisma } from './db.js';
@@ -12,13 +15,25 @@ import { adminRoutes } from './routes/admin.js';
 import { reportRoutes } from './routes/reports.js';
 import { eventRoutes } from './routes/events.js';
 
+declare module 'fastify' {
+  interface FastifyInstance { routeList: { method: string; url: string }[] }
+}
+
 export async function buildApp(opts: FastifyServerOptions = {}, deps: { push?: PushProvider } = {}) {
   const app = Fastify({ logger: { redact: ['req.headers.authorization'] }, ...opts });
   app.setErrorHandler(errorHandler);
   await registerAuth(app);
+  await app.register(swagger, {
+    mode: 'static',
+    specification: { path: fileURLToPath(new URL('../openapi.yaml', import.meta.url)), baseDir: fileURLToPath(new URL('..', import.meta.url)) },
+  });
+  await app.register(swaggerUi, { routePrefix: '/docs' });
 
   // Mọi route phải kiểm tra vai trò, trừ route đánh dấu public hoặc của Swagger UI.
+  const routeList: { method: string; url: string }[] = [];
+  app.decorate('routeList', routeList);
   app.addHook('onRoute', (r) => {
+    for (const method of [r.method].flat()) routeList.push({ method, url: r.url });
     const isPublic = (r.config as { public?: boolean } | undefined)?.public || r.url.startsWith('/docs');
     if (!isPublic && !r.preHandler) throw new Error(`Route ${r.method} ${r.url} thiếu kiểm tra vai trò`);
   });
