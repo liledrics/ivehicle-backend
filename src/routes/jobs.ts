@@ -6,6 +6,7 @@ import { prisma } from '../db.js';
 import { HttpError } from '../errors.js';
 import { changeStatus, findVisibleJob, visibleJobs } from '../jobs.js';
 import { storage } from '../storage.js';
+import { publish } from '../events.js';
 
 export const idParams = z.object({ id: z.uuid() });
 export const noteBody = z.object({ note: z.string().max(2000).optional() }).optional().default({});
@@ -37,6 +38,7 @@ export async function jobRoutes(app: FastifyInstance) {
       await tx.job_event.create({ data: { job_id: job.id, to_status: 'new', ...actorOf(p) } });
       return job;
     });
+    publish({ type: 'job.created', job });
     return reply.status(201).send(job);
   });
 

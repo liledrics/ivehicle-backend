@@ -1,8 +1,8 @@
 import { prisma } from '../src/db.js';
 import { buildApp } from '../src/app.js';
 
-export async function testApp() {
-  const app = await buildApp({ logger: false });
+export async function testApp(deps: Parameters<typeof buildApp>[1] = {}) {
+  const app = await buildApp({ logger: false }, deps);
   await app.ready();
   return app;
 }

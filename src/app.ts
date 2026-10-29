@@ -1,4 +1,5 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import { logPush, startNotifier, type PushProvider } from './push.js';
 import { prisma } from './db.js';
 import { errorHandler } from './errors.js';
 import { registerAuth } from './auth.js';
@@ -9,8 +10,9 @@ import { fieldRoutes } from './routes/field.js';
 import { stockRoutes } from './routes/stock.js';
 import { adminRoutes } from './routes/admin.js';
 import { reportRoutes } from './routes/reports.js';
+import { eventRoutes } from './routes/events.js';
 
-export async function buildApp(opts: FastifyServerOptions = {}) {
+export async function buildApp(opts: FastifyServerOptions = {}, deps: { push?: PushProvider } = {}) {
   const app = Fastify({ logger: { redact: ['req.headers.authorization'] }, ...opts });
   app.setErrorHandler(errorHandler);
   await registerAuth(app);
@@ -32,6 +34,10 @@ export async function buildApp(opts: FastifyServerOptions = {}) {
   await app.register(stockRoutes);
   await app.register(adminRoutes);
   await app.register(reportRoutes);
+  await app.register(eventRoutes);
+
+  const stopNotifier = startNotifier(deps.push ?? logPush(app.log), app.log);
+  app.addHook('onClose', async () => stopNotifier());
 
   return app;
 }

@@ -28,3 +28,8 @@ Mỗi dòng: quyết định — lý do.
 - Admin không tự khoá hay tự đổi vai trò của mình — tránh hệ thống mất quản trị viên cuối cùng.
 - Đổi vai trò khỏi `technician` thì bỏ gán xe; chỉ kỹ thuật viên được gán xe.
 - `GET /reports/kpis` cho admin và điều phối; `parts_fulfillment_rate` là số thay thế (tỷ lệ duyệt đề xuất bổ sung), xem `docs/KPI.md`.
+- Realtime dùng Server-Sent Events (`GET /events`) — luồng chỉ cần một chiều server → client, chạy trên HTTP thường, không thêm thư viện. `EventSource` của trình duyệt không gửi được header `Authorization`, nên web dùng client dạng fetch (ví dụ `@microsoft/fetch-event-source`), React Native dùng `react-native-sse`.
+- Gán xe phát `job.assigned` (không phát thêm `job.status_changed`); mọi lần đổi trạng thái khác phát `job.status_changed`. Sự kiện phát sau khi commit.
+- Khách nhận `vehicle.location_updated` của xe đang phục vụ việc mình (từ `accepted` tới `in_progress`).
+- `stock.low` phát mỗi lần xuất hàng làm tồn còn lại ≤ `reorder_point` của phụ tùng, gửi thủ kho và admin.
+- Bus sự kiện trong tiến trình — đủ cho một instance; nhiều instance cần LISTEN/NOTIFY hoặc Redis.

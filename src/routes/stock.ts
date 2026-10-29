@@ -6,10 +6,20 @@ import { audit } from '../audit.js';
 import { prisma } from '../db.js';
 import { HttpError, conflict, forbidden, notFound } from '../errors.js';
 import { findVisibleJob } from '../jobs.js';
+import { publish } from '../events.js';
 import { idParams, noteBody } from './jobs.js';
 
 const qty = z.number().int().min(1).max(100000);
 const warehouse = { preHandler: requireRole('warehouse', 'admin') };
+
+// Sau mỗi lần xuất hàng: tồn còn lại không quá ngưỡng đặt hàng thì phát stock.low.
+async function checkLow(part_id: string, location_id: string | null) {
+  if (!location_id) return;
+  const row = await prisma.stock_level.findUnique({ where: { part_id_location_id: { part_id, location_id } }, include: { part: true } });
+  if (row && row.qty <= row.part.reorder_point) {
+    publish({ type: 'stock.low', stock: { part_id, location_id, qty: row.qty, reorder_point: row.part.reorder_point } });
+  }
+}
 
 async function vehicleLocation(vehicle_id: string) {
   const v = await prisma.rescue_vehicle.findUnique({ where: { id: vehicle_id } });
@@ -40,6 +50,7 @@ export async function stockRoutes(app: FastifyInstance) {
     const movement = await prisma.stock_movement.create({
       data: { type: 'issue_to_job', part_id: body.part_id, qty: body.qty, from_location_id, job_id: id, created_by: req.principal.id },
     });
+    await checkLow(movement.part_id, movement.from_location_id);
     return reply.status(201).send({ movement, warnings });
   });
 
@@ -71,6 +82,7 @@ export async function stockRoutes(app: FastifyInstance) {
       part_id: z.uuid(), qty, from_location_id: z.uuid(), to_location_id: z.uuid(), note: z.string().max(2000).optional(),
     }).refine((x) => x.from_location_id !== x.to_location_id, 'Hai vị trí phải khác nhau').parse(req.body);
     const movement = await prisma.stock_movement.create({ data: { type: 'transfer', ...b, created_by: req.principal.id } });
+    await checkLow(movement.part_id, movement.from_location_id);
     return reply.status(201).send(movement);
   });
 
@@ -86,6 +98,7 @@ export async function stockRoutes(app: FastifyInstance) {
         ...(b.delta > 0 ? { to_location_id: b.location_id } : { from_location_id: b.location_id }),
       },
     });
+    await checkLow(movement.part_id, movement.from_location_id);
     return reply.status(201).send(movement);
   });
 
@@ -128,7 +141,7 @@ export async function stockRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     const central = await prisma.stock_location.findFirst({ where: { kind: 'central' } });
     if (!central) throw conflict('Chưa có kho trung tâm');
-    return prisma.$transaction(async (tx) => {
+    const approved = await prisma.$transaction(async (tx) => {
       const r = await decide(tx, id, 'approved', req.principal.id);
       const movement = await tx.stock_movement.create({
         data: {
@@ -139,6 +152,8 @@ export async function stockRoutes(app: FastifyInstance) {
       await audit(tx, req.principal, 'replenishment.approve', 'replenishment_request', r.id, { movement_id: movement.id });
       return tx.replenishment_request.update({ where: { id }, data: { movement_id: movement.id } });
     });
+    await checkLow(approved.part_id, central.id);
+    return approved;
   });
 
   app.post('/stock/replenishment-requests/:id/reject', warehouse, async (req) => {

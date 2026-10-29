@@ -3,6 +3,7 @@ import { actorOf, type Principal } from './auth.js';
 import { prisma, type Tx } from './db.js';
 import { HttpError, notFound } from './errors.js';
 import { assertTransition } from './jobStatus.js';
+import { publish } from './events.js';
 
 // Phạm vi việc mỗi người được thấy. Ngoài phạm vi trả 404, không để lộ việc đó có tồn tại.
 export function visibleJobs(p: Principal): Prisma.rescue_jobWhereInput {
@@ -25,7 +26,7 @@ export async function changeStatus(
   p: Principal, id: string, to: job_status,
   opts: { note?: string; data?: JobUpdate; inTx?: (tx: Tx, job: rescue_job) => Promise<unknown> } = {},
 ) {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const before = await tx.rescue_job.findFirst({ where: { AND: [{ id }, visibleJobs(p)] } });
     if (!before) throw notFound('Không tìm thấy việc');
     assertTransition(before.status, to);
@@ -44,4 +45,7 @@ export async function changeStatus(
     await opts.inTx?.(tx, job);
     return { before, job };
   });
+  // Phát sau khi commit để người nghe không thấy thay đổi bị rollback.
+  publish({ type: to === 'assigned' ? 'job.assigned' : 'job.status_changed', job: result.job });
+  return result;
 }

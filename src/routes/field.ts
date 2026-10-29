@@ -5,6 +5,7 @@ import { prisma } from '../db.js';
 import { forbidden } from '../errors.js';
 import { changeStatus, findVisibleJob } from '../jobs.js';
 import { storage } from '../storage.js';
+import { publish } from '../events.js';
 import { idParams, noteBody } from './jobs.js';
 
 const tech = { preHandler: requireRole('technician') };
@@ -40,10 +41,18 @@ export async function fieldRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     const body = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).parse(req.body);
     if (req.principal.vehicle_id !== id) throw forbidden('Chỉ cập nhật được vị trí xe của mình');
-    return prisma.rescue_vehicle.update({
+    const vehicle = await prisma.rescue_vehicle.update({
       where: { id },
       data: { last_lat: body.lat, last_lng: body.lng, last_seen_at: new Date() },
     });
+    // Khách có việc đang được xe này phục vụ cũng nhận vị trí xe.
+    const active = await prisma.rescue_job.findMany({
+      where: { assigned_vehicle_id: id, status: { in: ['accepted', 'en_route', 'arrived', 'in_progress'] } },
+      select: { customer_id: true },
+    });
+    const { last_lat, last_lng, last_seen_at } = vehicle;
+    publish({ type: 'vehicle.location_updated', vehicle: { id, last_lat, last_lng, last_seen_at }, customer_ids: active.map((j) => j.customer_id) });
+    return vehicle;
   });
 
   app.post('/jobs/:id/photos', { preHandler: requireRole('customer', 'technician') }, async (req, reply) => {
