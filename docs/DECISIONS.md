@@ -20,3 +20,8 @@ Mỗi dòng: quyết định — lý do.
 - Đổi trạng thái dùng `UPDATE ... WHERE status = <cũ>` — hai người đổi cùng lúc thì một người nhận 409.
 - Thêm `POST /jobs/{id}/photos` — `CLAUDE.md` yêu cầu `StorageProvider` nhưng prompt không nêu endpoint nào dùng nó.
 - OTP: mã cố định `000000` ngoài production; trong production trả 501 — chưa có nhà cung cấp SMS, không để lọt bản giả lên thật.
+- Ghi phụ tùng chỉ khi việc ở `arrived` hoặc `in_progress` — phụ tùng dùng tại hiện trường; ngoài lúc đó trả 409.
+- Thiếu hàng do trigger báo (`stock_level_qty_nonneg`), API đổi thành 409 `insufficient_stock` — không kiểm tra trước rồi ghi sau.
+- Tương thích phụ tùng: không chặn, chỉ cảnh báo; so khớp hãng và dòng xe không phân biệt hoa thường; phụ tùng không có dòng `part_compatibility` coi là dùng chung.
+- Thêm `POST /stock/adjustments` (delta âm/dương, bắt buộc ghi chú) — quy tắc 2 cần một đường sửa sai; nhập hàng vào kho cũng đi qua đây.
+- Điều chỉnh và điều chuyển không ghi `audit_log` — chính `stock_movement` đã lưu người làm và thời điểm; duyệt/từ chối đề xuất thì có ghi.
