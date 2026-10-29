@@ -1,0 +1,59 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { actorOf, requireRole } from '../auth.js';
+import { prisma } from '../db.js';
+import { forbidden } from '../errors.js';
+import { changeStatus, findVisibleJob } from '../jobs.js';
+import { storage } from '../storage.js';
+import { idParams, noteBody } from './jobs.js';
+
+const tech = { preHandler: requireRole('technician') };
+
+export async function fieldRoutes(app: FastifyInstance) {
+  app.post('/jobs/:id/accept', tech, async (req) => {
+    const { id } = idParams.parse(req.params);
+    return (await changeStatus(req.principal, id, 'accepted')).job;
+  });
+
+  app.post('/jobs/:id/reject', tech, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const { note } = noteBody.parse(req.body);
+    return (await changeStatus(req.principal, id, 'new', { note, data: { assigned_vehicle_id: null } })).job;
+  });
+
+  app.post('/jobs/:id/status', tech, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const body = z.object({
+      status: z.enum(['en_route', 'arrived', 'in_progress', 'towing_needed']),
+      note: z.string().max(2000).optional(),
+    }).parse(req.body);
+    return (await changeStatus(req.principal, id, body.status, { note: body.note })).job;
+  });
+
+  app.post('/jobs/:id/complete', tech, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const { note } = noteBody.parse(req.body);
+    return (await changeStatus(req.principal, id, 'completed', { note })).job;
+  });
+
+  app.put('/vehicles/:id/location', tech, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const body = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).parse(req.body);
+    if (req.principal.vehicle_id !== id) throw forbidden('Chỉ cập nhật được vị trí xe của mình');
+    return prisma.rescue_vehicle.update({
+      where: { id },
+      data: { last_lat: body.lat, last_lng: body.lng, last_seen_at: new Date() },
+    });
+  });
+
+  app.post('/jobs/:id/photos', { preHandler: requireRole('customer', 'technician') }, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const { content_type } = z.object({ content_type: z.enum(['image/jpeg', 'image/png', 'image/heic']) }).parse(req.body);
+    await findVisibleJob(req.principal, id);
+    const photo_id = crypto.randomUUID();
+    const key = `jobs/${id}/${photo_id}.${content_type.split('/')[1]}`;
+    await prisma.job_photo.create({ data: { id: photo_id, job_id: id, storage_key: key, ...actorOf(req.principal) } });
+    const { url, expires_at } = storage.uploadUrl(key, content_type);
+    return reply.status(201).send({ photo_id, upload_url: url, expires_at });
+  });
+}

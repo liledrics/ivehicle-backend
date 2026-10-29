@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model audit_log {
+  id          Int        @id @default(autoincrement())
+  actor_kind  actor_kind
+  actor_id    String?    @db.Uuid
+  action      String
+  entity_type String
+  entity_id   String
+  detail      Json       @default("{}")
+  created_at  DateTime   @default(now()) @db.Timestamptz(6)
+
+  @@index([created_at], map: "audit_log_created")
+  @@index([entity_type, entity_id], map: "audit_log_entity")
+}
+
+model customer {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  phone      String       @unique
+  full_name  String?
+  created_at DateTime     @default(now()) @db.Timestamptz(6)
+  rescue_job rescue_job[]
+}
+
+model job_event {
+  id             Int             @id @default(autoincrement())
+  job_id         String          @db.Uuid
+  from_status    job_status?
+  to_status      job_status
+  actor_kind     actor_kind
+  actor_id       String?         @db.Uuid
+  vehicle_id     String?         @db.Uuid
+  note           String?
+  created_at     DateTime        @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+  rescue_job     rescue_job      @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rescue_vehicle rescue_vehicle? @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([job_id, id], map: "job_event_job")
+}
+
+model job_photo {
+  id          String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id      String     @db.Uuid
+  storage_key String     @unique
+  actor_kind  actor_kind
+  actor_id    String     @db.Uuid
+  created_at  DateTime   @default(now()) @db.Timestamptz(6)
+  rescue_job  rescue_job @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([job_id], map: "job_photo_job")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model part {
+  id                    String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sku                   String                  @unique
+  name                  String
+  unit                  String                  @default("cái")
+  reorder_point         Int                     @default(0)
+  part_compatibility    part_compatibility[]
+  replenishment_request replenishment_request[]
+  stock_level           stock_level[]
+  stock_movement        stock_movement[]
+}
+
+model part_compatibility {
+  part_id       String @db.Uuid
+  vehicle_make  String
+  vehicle_model String
+  part          part   @relation(fields: [part_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([part_id, vehicle_make, vehicle_model])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model replenishment_request {
+  id                                              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  part_id                                         String          @db.Uuid
+  qty                                             Int
+  to_location_id                                  String          @db.Uuid
+  status                                          request_status  @default(pending)
+  requested_by                                    String          @db.Uuid
+  decided_by                                      String?         @db.Uuid
+  decided_at                                      DateTime?       @db.Timestamptz(6)
+  movement_id                                     Int?
+  note                                            String?
+  created_at                                      DateTime        @default(now()) @db.Timestamptz(6)
+  staff_replenishment_request_decided_byTostaff   staff?          @relation("replenishment_request_decided_byTostaff", fields: [decided_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_movement                                  stock_movement? @relation(fields: [movement_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  part                                            part            @relation(fields: [part_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  staff_replenishment_request_requested_byTostaff staff           @relation("replenishment_request_requested_byTostaff", fields: [requested_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_location                                  stock_location  @relation(fields: [to_location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status], map: "replenishment_request_status")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model rescue_job {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  customer_id         String           @db.Uuid
+  status              job_status       @default(new)
+  lat                 Float
+  lng                 Float
+  address             String?
+  description         String
+  vehicle_make        String?
+  vehicle_model       String?
+  vehicle_plate       String?
+  assigned_vehicle_id String?          @db.Uuid
+  created_at          DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime         @default(now()) @db.Timestamptz(6)
+  job_event           job_event[]
+  job_photo           job_photo[]
+  rescue_vehicle      rescue_vehicle?  @relation(fields: [assigned_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  customer            customer         @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_movement      stock_movement[]
+
+  @@index([customer_id], map: "rescue_job_customer")
+  @@index([status], map: "rescue_job_status")
+  @@index([assigned_vehicle_id], map: "rescue_job_vehicle")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model rescue_vehicle {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plate          String         @unique
+  name           String
+  location_id    String         @unique @db.Uuid
+  last_lat       Float?
+  last_lng       Float?
+  last_seen_at   DateTime?      @db.Timestamptz(6)
+  active         Boolean        @default(true)
+  job_event      job_event[]
+  rescue_job     rescue_job[]
+  stock_location stock_location @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  staff          staff[]
+}
+
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model staff {
+  id                                                              String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email                                                           String
+  full_name                                                       String
+  role                                                            staff_role
+  vehicle_id                                                      String?                 @db.Uuid
+  locked_at                                                       DateTime?               @db.Timestamptz(6)
+  created_at                                                      DateTime                @default(now()) @db.Timestamptz(6)
+  password_hash                                                   String?
+  replenishment_request_replenishment_request_decided_byTostaff   replenishment_request[] @relation("replenishment_request_decided_byTostaff")
+  replenishment_request_replenishment_request_requested_byTostaff replenishment_request[] @relation("replenishment_request_requested_byTostaff")
+  rescue_vehicle                                                  rescue_vehicle?         @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_movement                                                  stock_movement[]
+
+  @@index([vehicle_id], map: "staff_vehicle")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model stock_level {
+  part_id        String         @db.Uuid
+  location_id    String         @db.Uuid
+  qty            Int            @default(0)
+  updated_at     DateTime       @default(now()) @db.Timestamptz(6)
+  stock_location stock_location @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  part           part           @relation(fields: [part_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([part_id, location_id])
+}
+
+model stock_location {
+  id                                                             String                  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                                                           String
+  kind                                                           location_kind
+  replenishment_request                                          replenishment_request[]
+  rescue_vehicle                                                 rescue_vehicle?
+  stock_level                                                    stock_level[]
+  stock_movement_stock_movement_from_location_idTostock_location stock_movement[]        @relation("stock_movement_from_location_idTostock_location")
+  stock_movement_stock_movement_to_location_idTostock_location   stock_movement[]        @relation("stock_movement_to_location_idTostock_location")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model stock_movement {
+  id                                                             Int                     @id @default(autoincrement())
+  type                                                           movement_type
+  part_id                                                        String                  @db.Uuid
+  qty                                                            Int
+  from_location_id                                               String?                 @db.Uuid
+  to_location_id                                                 String?                 @db.Uuid
+  job_id                                                         String?                 @db.Uuid
+  created_by                                                     String?                 @db.Uuid
+  note                                                           String?
+  created_at                                                     DateTime                @default(now()) @db.Timestamptz(6)
+  replenishment_request                                          replenishment_request[]
+  staff                                                          staff?                  @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_location_stock_movement_from_location_idTostock_location stock_location?         @relation("stock_movement_from_location_idTostock_location", fields: [from_location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rescue_job                                                     rescue_job?             @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  part                                                           part                    @relation(fields: [part_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  stock_location_stock_movement_to_location_idTostock_location   stock_location?         @relation("stock_movement_to_location_idTostock_location", fields: [to_location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([job_id], map: "stock_movement_job")
+  @@index([part_id], map: "stock_movement_part")
+}
+
+enum actor_kind {
+  customer
+  staff
+  system
+}
+
+enum job_status {
+  new
+  assigned
+  accepted
+  en_route
+  arrived
+  in_progress
+  completed
+  towing_needed
+  cancelled
+}
+
+enum location_kind {
+  central
+  vehicle
+}
+
+enum movement_type {
+  receive
+  issue_to_job
+  transfer
+  adjust
+}
+
+enum request_status {
+  pending
+  approved
+  rejected
+}
+
+enum staff_role {
+  dispatcher
+  technician
+  warehouse
+  admin
+}
