@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { actorOf, requireRole } from '../auth.js';
-import { prisma } from '../db.js';
+import { prisma, type Tx } from '../db.js';
 import { forbidden } from '../errors.js';
 import { changeStatus, findVisibleJob } from '../jobs.js';
 import { storage } from '../storage.js';
@@ -13,7 +13,9 @@ const tech = { preHandler: requireRole('technician') };
 export async function fieldRoutes(app: FastifyInstance) {
   app.post('/jobs/:id/accept', tech, async (req) => {
     const { id } = idParams.parse(req.params);
-    return (await changeStatus(req.principal, id, 'accepted')).job;
+    // Nhận ca khi đang confirming_team cũng là xác nhận đề xuất.
+    const inTx = (tx: Tx) => tx.dispatch_offer.updateMany({ where: { job_id: id, status: 'accepted_by_customer' }, data: { status: 'team_confirmed' } });
+    return (await changeStatus(req.principal, id, 'accepted', { inTx })).job;
   });
 
   app.post('/jobs/:id/reject', tech, async (req) => {

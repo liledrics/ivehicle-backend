@@ -67,6 +67,8 @@ export async function jobRoutes(app: FastifyInstance) {
       const job = await prisma.$transaction(async (tx) => {
         const job = await tx.rescue_job.create({ data });
         await tx.job_event.create({ data: { job_id: job.id, to_status: 'new', ...actorOf(p) } });
+        // Nguy cơ tức thời: điều phối phải tiếp quản trước luồng điều đội thông thường.
+        if (job.urgency === 'immediate') await tx.job_flag.create({ data: { job_id: job.id, kind: 'immediate', owner_staff_id: job.owner_dispatcher_id } });
         // Khoá trùng làm giao dịch này rollback, nên không sinh việc thứ hai.
         if (key) await tx.idempotency_key.create({ data: { actor_id: p.id, key, request_hash, job_id: job.id } });
         return job;

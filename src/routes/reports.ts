@@ -20,7 +20,7 @@ export async function reportRoutes(app: FastifyInstance) {
         WHERE created_at >= coalesce(${from}::timestamptz, '-infinity') AND created_at < coalesce(${to}::timestamptz, 'infinity')
       ), first_assign AS (
         SELECT j.created_at, min(e.created_at) AS assigned_at
-        FROM jobs j JOIN job_event e ON e.job_id = j.id AND e.to_status = 'assigned'
+        FROM jobs j JOIN job_event e ON e.job_id = j.id AND e.to_status IN ('assigned', 'accepted')
         GROUP BY j.id, j.created_at
       ), requests AS (
         SELECT status FROM replenishment_request

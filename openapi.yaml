@@ -200,6 +200,143 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /jobs/{id}/suggestions:
+    get:
+      tags: [Dispatch]
+      description: |
+        Đội đủ điều kiện, sắp theo ETA ngắn nhất. Loại xe ngoài ca trực, đang giữ đề xuất hoặc đang có ca, và xe không có năng lực
+        (loại xe, loại động lực; ca chưa rõ động lực khớp mọi năng lực của loại xe). ETA = khoảng cách ÷ tốc độ cấu hình, null nếu thiếu vị trí.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Danh sách gợi ý
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Suggestion' } }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/offers:
+    post:
+      tags: [Dispatch]
+      description: |
+        Điều phối tạo đề xuất cho khách và giữ đội trong 90 giây (cấu hình OFFER_TTL_SECONDS). Việc phải đang new hoặc matching.
+        Bỏ vehicle_id thì lấy gợi ý đầu tiên; không có gợi ý trả 409.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                vehicle_id: { type: string, format: uuid }
+                eta_minutes: { type: integer, minimum: 0 }
+                inspection_fee: { type: integer, minimum: 0, description: Đồng; bỏ trống nghĩa là chưa xác định }
+                undetermined_note: { type: string, maxLength: 500 }
+      responses:
+        '201':
+          description: Đề xuất
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/offer:
+    get:
+      tags: [Dispatch]
+      description: Đề xuất còn hiệu lực của việc (đang chờ khách hoặc chờ đội). 404 nếu không có.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Đề xuất
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Offer' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /offers/{id}/consent:
+    post:
+      tags: [Dispatch]
+      description: |
+        Khách đồng ý đề xuất (việc → confirming_team, đội có 30 giây xác nhận, cấu hình TEAM_TTL_SECONDS).
+        Điều phối ghi thay khách qua điện thoại; có audit_log. Đề xuất đã hết hạn trả 409.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /offers/{id}/confirm:
+    post:
+      tags: [Field]
+      description: Kỹ thuật viên của xe được đề xuất nhận ca trong hạn (việc → accepted).
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /offers/{id}/decline:
+    post:
+      tags: [Field]
+      description: Kỹ thuật viên từ chối; giải phóng đội, việc về matching.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/reassign:
+    post:
+      tags: [Dispatch]
+      description: |
+        Điều phối thu hồi đội hiện tại (hoặc đề xuất đang giữ) và đưa việc về matching. Giữ nguyên created_at và lịch sử.
+        Đội mới phải qua đề xuất và sự đồng ý của khách; không tự thay đội.
+        Dùng được khi việc đang awaiting_dispatch_consent, confirming_team, assigned, accepted hoặc en_route.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /flags:
+    get:
+      tags: [Dispatch]
+      description: Cờ cần can thiệp đang mở, cũ nhất trước.
+      responses:
+        '200':
+          description: Danh sách
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Flag' } }
+
+  /flags/{id}/close:
+    post:
+      tags: [Dispatch]
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Cờ đã đóng
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Flag' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /jobs/{id}/cancel:
     post:
       tags: [Jobs]
@@ -704,7 +841,7 @@ components:
     StaffRole: { type: string, enum: [dispatcher, technician, warehouse, admin] }
     JobStatus:
       type: string
-      enum: [new, assigned, accepted, en_route, arrived, in_progress, completed, towing_needed, cancelled]
+      enum: [new, matching, awaiting_dispatch_consent, confirming_team, assigned, accepted, en_route, arrived, in_progress, completed, towing_needed, cancelled]
 
     Principal:
       type: object
@@ -723,6 +860,39 @@ components:
     PowerType: { type: string, enum: [petrol, diesel, electric, unknown] }
     Symptom: { type: string, enum: [no_start, flat_tire, stalled, cannot_move, accident, unknown] }
     Urgency: { type: string, enum: [normal, priority, immediate] }
+
+    OfferStatus: { type: string, enum: [proposed, accepted_by_customer, team_confirmed, expired, declined, superseded] }
+
+    Offer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/OfferStatus' }
+        vehicle: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, plate: { type: string } } }
+        eta_minutes: { type: integer, nullable: true }
+        inspection_fee: { type: integer, nullable: true }
+        undetermined_note: { type: string, nullable: true }
+        expires_at: { type: string, format: date-time, description: Hạn khách đồng ý }
+        team_expires_at: { type: string, format: date-time, nullable: true, description: Hạn đội xác nhận; có sau khi khách đồng ý }
+        created_at: { type: string, format: date-time }
+
+    Suggestion:
+      type: object
+      properties:
+        vehicle: { type: object, properties: { id: { type: string, format: uuid }, name: { type: string }, plate: { type: string } } }
+        distance_km: { type: number, nullable: true }
+        eta_minutes: { type: integer, nullable: true }
+
+    Flag:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        kind: { type: string, enum: [no_team, late, immediate] }
+        owner_staff_id: { type: string, format: uuid, nullable: true }
+        opened_at: { type: string, format: date-time }
+        closed_at: { type: string, format: date-time, nullable: true }
 
     Customer:
       type: object

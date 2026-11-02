@@ -123,8 +123,10 @@ model rescue_job {
   urgency             urgency           @default(normal)
   location_verified   Boolean           @default(false)
   owner_dispatcher_id String?           @db.Uuid
+  dispatch_offer      dispatch_offer[]
   idempotency_key     idempotency_key[]
   job_event           job_event[]
+  job_flag            job_flag[]
   job_photo           job_photo[]
   rescue_vehicle      rescue_vehicle?   @relation(fields: [assigned_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   customer            customer          @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -138,18 +140,21 @@ model rescue_job {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model rescue_vehicle {
-  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  plate          String         @unique
-  name           String
-  location_id    String         @unique @db.Uuid
-  last_lat       Float?
-  last_lng       Float?
-  last_seen_at   DateTime?      @db.Timestamptz(6)
-  active         Boolean        @default(true)
-  job_event      job_event[]
-  rescue_job     rescue_job[]
-  stock_location stock_location @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  staff          staff[]
+  id                 String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  plate              String               @unique
+  name               String
+  location_id        String               @unique @db.Uuid
+  last_lat           Float?
+  last_lng           Float?
+  last_seen_at       DateTime?            @db.Timestamptz(6)
+  active             Boolean              @default(true)
+  on_duty            Boolean              @default(true)
+  dispatch_offer     dispatch_offer[]
+  job_event          job_event[]
+  rescue_job         rescue_job[]
+  stock_location     stock_location       @relation(fields: [location_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  staff              staff[]
+  vehicle_capability vehicle_capability[]
 }
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
@@ -162,6 +167,8 @@ model staff {
   locked_at                                                       DateTime?               @db.Timestamptz(6)
   created_at                                                      DateTime                @default(now()) @db.Timestamptz(6)
   password_hash                                                   String?
+  dispatch_offer                                                  dispatch_offer[]
+  job_flag                                                        job_flag[]
   replenishment_request_replenishment_request_decided_byTostaff   replenishment_request[] @relation("replenishment_request_decided_byTostaff")
   replenishment_request_replenishment_request_requested_byTostaff replenishment_request[] @relation("replenishment_request_requested_byTostaff")
   rescue_job                                                      rescue_job[]
@@ -228,6 +235,49 @@ model idempotency_key {
   @@id([actor_id, key])
 }
 
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model dispatch_offer {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id            String         @db.Uuid
+  vehicle_id        String         @db.Uuid
+  status            offer_status   @default(proposed)
+  eta_minutes       Int?
+  inspection_fee    Int?
+  undetermined_note String?
+  expires_at        DateTime       @db.Timestamptz(6)
+  team_expires_at   DateTime?      @db.Timestamptz(6)
+  consented_by_kind actor_kind?
+  consented_by_id   String?        @db.Uuid
+  consent_channel   String?
+  created_by        String?        @db.Uuid
+  created_at        DateTime       @default(now()) @db.Timestamptz(6)
+  staff             staff?         @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rescue_job        rescue_job     @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rescue_vehicle    rescue_vehicle @relation(fields: [vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([job_id], map: "dispatch_offer_job")
+}
+
+model job_flag {
+  id             String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id         String     @db.Uuid
+  kind           flag_kind
+  owner_staff_id String?    @db.Uuid
+  opened_at      DateTime   @default(now()) @db.Timestamptz(6)
+  closed_at      DateTime?  @db.Timestamptz(6)
+  rescue_job     rescue_job @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  staff          staff?     @relation(fields: [owner_staff_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model vehicle_capability {
+  vehicle_id     String         @db.Uuid
+  vehicle_kind   vehicle_kind
+  power_type     power_type
+  rescue_vehicle rescue_vehicle @relation(fields: [vehicle_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([vehicle_id, vehicle_kind, power_type])
+}
+
 enum actor_kind {
   customer
   staff
@@ -244,6 +294,9 @@ enum job_status {
   completed
   towing_needed
   cancelled
+  matching
+  awaiting_dispatch_consent
+  confirming_team
 }
 
 enum location_kind {
@@ -296,4 +349,19 @@ enum urgency {
 enum vehicle_kind {
   motorbike
   car
+}
+
+enum flag_kind {
+  no_team
+  late
+  immediate
+}
+
+enum offer_status {
+  proposed
+  accepted_by_customer
+  team_confirmed
+  expired
+  declined
+  superseded
 }

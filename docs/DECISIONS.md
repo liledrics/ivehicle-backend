@@ -41,3 +41,12 @@ Mỗi dòng: quyết định — lý do.
 - R1: `Idempotency-Key` chỉ cho `POST /jobs`, khoá theo (người gửi, khoá) — khoá trùng làm giao dịch tạo ca rollback, rồi trả lại ca đã có; cùng khoá khác nội dung trả 409.
 - R1: `owner_dispatcher_id` chỉ được gán khi điều phối tạo ca; ca do khách tạo để NULL tới giai đoạn điều đội (R2) — chưa có quy tắc chia ca trực.
 - R1: không thêm `contact_phone` — số liên hệ là `customer.phone`.
+- R2: nhận ca qua đề xuất đi `confirming_team → accepted`, không qua `assigned` (lệch kế hoạch ban đầu) — giữ nguyên luồng gán tay cũ `new→assigned→accepted` và các test của nó; `assigned` chỉ còn là "điều phối gán, chờ kỹ thuật viên nhận".
+- R2: `matching` chỉ dùng khi việc quay lại tìm đội (hết hạn, từ chối, đổi đội); việc mới tạo ở `new` — chưa cần tách "đã tiếp nhận" và "đang tìm" khi chưa có bộ chia ca tự động.
+- R2: một đội = một `rescue_vehicle`; đội chỉ được một đề xuất đang giữ (chỉ mục duy nhất từng phần) và một ca đang hoạt động — đảo quyết định cũ "gán xe không kiểm tra xe đang bận"; vi phạm trả 409.
+- R2: `vehicle_capability` không có dòng nghĩa là không nhận (khác `part_compatibility`) — xe điện phải khai báo rõ; ca có `power_type = unknown` khớp mọi năng lực của loại xe.
+- R2: hạn 90 giây / 30 giây / tốc độ ETA là biến môi trường `OFFER_TTL_SECONDS`, `TEAM_TTL_SECONDS`, `ETA_SPEED_KMH` — tham số thử nghiệm, không phải SLA.
+- R2: hết hạn do bộ quét (`src/sweeper.ts`, 5 giây một lượt) ghi `job_event` với `actor_kind = 'system'`; đề xuất hết hạn mà bộ quét chưa chạy vẫn bị chặn ở lúc khách đồng ý (so `expires_at`).
+- R2: cờ `no_team` (60 giây ở new/matching), `late` (2 phút ở assigned/accepted chưa xuất phát) do bộ quét mở và tự đóng; cờ `immediate` mở khi tạo ca và do điều phối đóng. Chưa có cờ ETA tăng/3 phút không cập nhật, chưa phát sự kiện SSE cho cờ.
+- R2: `avg_response_minutes` lấy lần đầu `assigned` hoặc `accepted` — luồng đề xuất không đi qua `assigned`.
+- R2: điều phối đồng ý thay khách (qua điện thoại) ghi `audit_log` `offer.consent_on_behalf`; đề xuất do điều phối tạo, chưa có tự động đề xuất khi khách tạo ca.

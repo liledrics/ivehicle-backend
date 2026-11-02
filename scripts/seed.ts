@@ -46,6 +46,17 @@ const central = await location('Kho trung tâm Thủ Đức', 'central');
 const v1 = await vehicle('51D-123.45', 'Xe cứu hộ 01', 10.7769, 106.7009);
 const v2 = await vehicle('51D-678.90', 'Xe cứu hộ 02', 10.8231, 106.6297);
 
+// Xe 01 nhận cả xe máy và ô tô xăng/dầu; xe 02 chỉ nhận xe máy. Xe điện chưa xe nào nhận (cần khai báo rõ).
+await prisma.vehicle_capability.createMany({
+  data: [
+    { vehicle_id: v1.id, vehicle_kind: 'motorbike', power_type: 'petrol' },
+    { vehicle_id: v1.id, vehicle_kind: 'car', power_type: 'petrol' },
+    { vehicle_id: v1.id, vehicle_kind: 'car', power_type: 'diesel' },
+    { vehicle_id: v2.id, vehicle_kind: 'motorbike', power_type: 'petrol' },
+  ],
+  skipDuplicates: true,
+});
+
 await staff('admin@ivehicle.dev', 'Quản trị viên', 'admin');
 await staff('dieuphoi@ivehicle.dev', 'Nguyễn Điều Phối', 'dispatcher');
 await staff('kho@ivehicle.dev', 'Trần Thủ Kho', 'warehouse');

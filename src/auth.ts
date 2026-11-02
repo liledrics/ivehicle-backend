@@ -50,4 +50,10 @@ export function requireRole(...roles: Role[]) {
   };
 }
 
-export const actorOf = (p: Principal) => ({ actor_kind: p.kind, actor_id: p.id });
+// Tác nhân hệ thống (bộ quét hết hạn): ghi job_event với actor_kind = 'system'.
+export const SYSTEM = { kind: 'system', id: null, role: 'system', vehicle_id: null } as const;
+export type Actor = Principal | typeof SYSTEM;
+
+export function actorOf(p: Principal): { actor_kind: 'customer' | 'staff'; actor_id: string };
+export function actorOf(p: Actor): { actor_kind: 'customer' | 'staff' | 'system'; actor_id: string | null };
+export function actorOf(p: Actor) { return { actor_kind: p.kind, actor_id: p.id }; }

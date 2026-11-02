@@ -1,12 +1,13 @@
-import type { Prisma, job_status, rescue_job } from '@prisma/client';
-import { actorOf, type Principal } from './auth.js';
+import type { Prisma, job_status, offer_status, rescue_job } from '@prisma/client';
+import { actorOf, type Actor, type Principal } from './auth.js';
 import { prisma, type Tx } from './db.js';
 import { HttpError, notFound } from './errors.js';
 import { assertTransition } from './jobStatus.js';
 import { publish } from './events.js';
 
 // Phạm vi việc mỗi người được thấy. Ngoài phạm vi trả 404, không để lộ việc đó có tồn tại.
-export function visibleJobs(p: Principal): Prisma.rescue_jobWhereInput {
+export function visibleJobs(p: Actor): Prisma.rescue_jobWhereInput {
+  if (p.kind === 'system') return {};
   if (p.role === 'customer') return { customer_id: p.id };
   if (p.role === 'technician') return p.vehicle_id ? { assigned_vehicle_id: p.vehicle_id } : { id: { in: [] } };
   return {};
@@ -18,12 +19,14 @@ export async function findVisibleJob(p: Principal, id: string) {
   return job;
 }
 
-type JobUpdate = { assigned_vehicle_id?: string | null };
+export const LIVE_OFFER: offer_status[] = ['proposed', 'accepted_by_customer'];
+
+type JobUpdate = { assigned_vehicle_id?: string | null; owner_dispatcher_id?: string };
 
 // Quy tắc số 3: đổi trạng thái và ghi job_event trong cùng giao dịch.
 // updateMany kèm điều kiện status cũ chặn hai người đổi cùng lúc.
 export async function changeStatus(
-  p: Principal, id: string, to: job_status,
+  p: Actor, id: string, to: job_status,
   opts: { note?: string; data?: JobUpdate; inTx?: (tx: Tx, job: rescue_job) => Promise<unknown> } = {},
 ) {
   const result = await prisma.$transaction(async (tx) => {
@@ -42,10 +45,14 @@ export async function changeStatus(
         vehicle_id: job.assigned_vehicle_id ?? before.assigned_vehicle_id, note: opts.note,
       },
     });
+    // Việc đã huỷ thì đề xuất đang giữ đội phải được thả.
+    if (to === 'cancelled') {
+      await tx.dispatch_offer.updateMany({ where: { job_id: id, status: { in: LIVE_OFFER } }, data: { status: 'superseded' } });
+    }
     await opts.inTx?.(tx, job);
     return { before, job };
   });
   // Phát sau khi commit để người nghe không thấy thay đổi bị rollback.
-  publish({ type: to === 'assigned' ? 'job.assigned' : 'job.status_changed', job: result.job });
+  publish({ type: to === 'assigned' || to === 'confirming_team' ? 'job.assigned' : 'job.status_changed', job: result.job });
   return result;
 }

@@ -42,7 +42,14 @@ export async function makeCustomer() {
   return prisma.customer.create({ data: { phone: `+849${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}` } });
 }
 
-export async function makeJob(customer_id: string, data: { assigned_vehicle_id?: string; vehicle_make?: string; vehicle_model?: string } = {}) {
+export async function makeCapability(vehicle_id: string, vehicle_kind: 'motorbike' | 'car', power_type: 'petrol' | 'diesel' | 'electric' | 'unknown' = 'petrol') {
+  await prisma.vehicle_capability.create({ data: { vehicle_id, vehicle_kind, power_type } });
+}
+
+export async function makeJob(
+  customer_id: string,
+  data: { assigned_vehicle_id?: string; vehicle_make?: string; vehicle_model?: string; vehicle_kind?: 'motorbike' | 'car'; power_type?: 'petrol' | 'electric' } = {},
+) {
   return prisma.rescue_job.create({ data: { customer_id, lat: 10.77, lng: 106.7, description: 'Xe chết máy', ...data } });
 }
 

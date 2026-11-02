@@ -15,8 +15,8 @@ Backend dùng chung cho ba phần mềm: app khách hàng, app kỹ thuật viê
 1. Tồn kho chỉ thay đổi bằng cách thêm dòng vào `stock_movement`. Không bao giờ `UPDATE stock_level` trực tiếp từ code ứng dụng. Trigger trong `schema.sql` lo phần cập nhật.
 2. `stock_movement` là append-only. Muốn sửa, tạo giao dịch `adjust`.
 3. Mọi lần đổi trạng thái việc phải ghi một dòng `job_event` trong cùng giao dịch cơ sở dữ liệu.
-4. Chuyển trạng thái việc phải hợp lệ. Bảng chuyển hợp lệ đặt trong một module riêng, có kiểm thử:
-   `new→assigned→accepted→en_route→arrived→in_progress→completed`; `in_progress→towing_needed`; `new|assigned|accepted→cancelled`; `assigned→new` khi kỹ thuật viên từ chối.
+4. Chuyển trạng thái việc phải hợp lệ. Bảng chuyển hợp lệ đặt trong `src/jobStatus.ts`, có kiểm thử vét cạn mọi cặp. Bảng này là nguồn duy nhất (đã mở rộng từ bảng gốc theo `docs/rescue-technical-plan.md`, chủ dự án đồng ý ngày 02/11/2026); thêm bước mới thì sửa bảng và test cùng lúc.
+   Luồng chính: `new→awaiting_dispatch_consent→confirming_team→accepted→en_route→arrived→in_progress→completed`; `in_progress→towing_needed`; việc quay lại tìm đội qua `matching`; huỷ được ở các bước trước `en_route`; luồng gán tay cũ `new→assigned→accepted` vẫn dùng được.
 5. Phân quyền theo vai trò (`customer`, `dispatcher`, `technician`, `warehouse`, `admin`) kiểm tra ở tầng route. Khách chỉ thấy việc của mình; kỹ thuật viên chỉ thấy việc gán cho xe của mình.
 6. Dữ liệu cá nhân (số điện thoại, vị trí, ảnh) không ghi vào log ứng dụng.
 7. Mọi thao tác thay đổi dữ liệu quan trọng (đổi vai trò, khoá tài khoản, duyệt bổ sung, huỷ việc) ghi vào `audit_log`.
