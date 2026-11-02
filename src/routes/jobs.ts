@@ -6,6 +6,7 @@ import { actorOf, requireRole } from '../auth.js';
 import { audit } from '../audit.js';
 import { prisma } from '../db.js';
 import { HttpError, conflict } from '../errors.js';
+import { autoPropose } from '../dispatch.js';
 import { changeStatus, findVisibleJob, pickDispatcher, visibleJobs } from '../jobs.js';
 import { phone as phoneSchema } from './auth.js';
 import { storage } from '../storage.js';
@@ -78,7 +79,9 @@ export async function jobRoutes(app: FastifyInstance) {
         return job;
       });
       publish({ type: 'job.created', job });
-      return reply.status(201).send(job);
+      // Nguy cơ tức thời do điều phối tiếp quản, không tự điều đội. Ca khác được đề xuất đội ngay; lỗi tự đề xuất không làm hỏng việc tạo ca.
+      if (job.urgency !== 'immediate') await autoPropose(job.id).catch((e: Error) => req.log.error({ errName: e.name }, 'auto propose failed'));
+      return reply.status(201).send(await prisma.rescue_job.findUniqueOrThrow({ where: { id: job.id } }));
     } catch (err) {
       if (key && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return reply.status(201).send(await replay());
       throw err;

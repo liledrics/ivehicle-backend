@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { SYSTEM } from './auth.js';
 import { prisma } from './db.js';
 import { HttpError } from './errors.js';
+import { autoPropose } from './dispatch.js';
 import { changeStatus, pickDispatcher } from './jobs.js';
 
 const NO_TEAM_AFTER_S = 60;
@@ -21,7 +22,10 @@ export async function sweep(now = new Date()) {
       });
     } catch (err) {
       if (!(err instanceof HttpError)) throw err; // bị người dùng xử lý trước: bỏ qua
+      return;
     }
+    // Đội không phản hồi sau khi khách đã đồng ý: thử đội kế tiếp. Khách không trả lời thì không tự đề xuất lại.
+    if (from === 'accepted_by_customer') await autoPropose(offer.job_id);
   };
   // Ca chưa có người phụ trách (lúc tạo chưa có điều phối nào) thì gán ngay khi có.
   const unowned = await prisma.rescue_job.findMany({

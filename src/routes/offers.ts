@@ -4,6 +4,7 @@ import { requireRole } from '../auth.js';
 import { audit } from '../audit.js';
 import { prisma } from '../db.js';
 import { env } from '../env.js';
+import { autoPropose } from '../dispatch.js';
 import { conflict, notFound } from '../errors.js';
 import { LIVE_OFFER, changeStatus, findVisibleJob } from '../jobs.js';
 import { idParams, noteBody } from './jobs.js';
@@ -87,6 +88,8 @@ export async function offerRoutes(app: FastifyInstance) {
         if (res.count === 0) throw gone();
       },
     });
+    // Đội từ chối: thử đội kế tiếp ngay, khách không phải chờ điều phối.
+    await autoPropose(offer.job_id).catch((e: Error) => req.log.error({ errName: e.name }, 'auto propose failed'));
     return job;
   });
 }

@@ -6,7 +6,7 @@ Nguồn nghiệp vụ: `2026-10-31-ivehicle-rescue-workflow.md`. Mỗi kịch b�
 
 | # | Kịch bản | Test | Điểm chính được kiểm |
 |---|---|---|---|
-| 1 | Xe máy thủng lốp, sửa tại chỗ, thu tiền | `1. xe máy thủng lốp` | Mã ca, đề xuất có ETA/phí, "đang xác nhận đội" trước khi nhân viên nhận, báo giá được duyệt mới làm, dùng phụ tùng, nghiệm thu, tiền `paid`, chuỗi 11 trạng thái |
+| 1 | Xe máy thủng lốp, sửa tại chỗ, thu tiền | `1. xe máy thủng lốp` | Mã ca, hệ thống tự đề xuất đội có ETA, "đang xác nhận đội" trước khi nhân viên nhận, báo giá được duyệt mới làm, dùng phụ tùng, nghiệm thu, tiền `paid`, chuỗi 11 trạng thái |
 | 2 | Ô tô chết máy, khách duyệt vận chuyển | `2. ô tô chết máy` | Sửa thất bại → báo giá vận chuyển có khoản đã tính và khoản miễn, tổng 320.000 không cộng trùng, không huỷ khi đang kéo, ghi nơi giao, `towed` không tính vào tỷ lệ xử lý tại chỗ |
 | 3 | Nguy cơ tức thời, không GPS | `3. nguy cơ tức thời` | Cờ `immediate` mở ngay có người phụ trách, hệ thống không tự điều đội, điều phối xác minh vị trí rồi điều đội, đồng ý thay khách có `audit_log` |
 | 4 | Không có đội, khách dừng chờ | `4. không có đội` | Gợi ý rỗng và đề xuất bị 409, cờ `no_team`, khách chỉ thấy trạng thái thật (chưa có xe), kết thúc `unfulfilled` có lý do, cờ tự đóng, khách tự huỷ ghi `cancelled` |
@@ -21,7 +21,7 @@ Các nhánh chi tiết (hết hạn 90/30 giây, nhận đồng thời, đổi �
 
 | Trạng thái | Khách thấy / hành động | Kỹ thuật viên | Điều phối |
 |---|---|---|---|
-| `new` | Mã ca, người phụ trách; không có thông báo đẩy | Không thấy | Hàng chờ, `GET /jobs?status=new`; cờ `no_team` sau 60 giây |
+| `new` | Mã ca, người phụ trách; không có thông báo đẩy. Chỉ ở lại `new` khi nguy cơ tức thời hoặc chưa có đội phù hợp | Không thấy | Hàng chờ, `GET /jobs?status=new`; cờ `no_team` sau 60 giây |
 | `matching` | "Đang tìm đội khác" | Không thấy | Như `new`; tạo đề xuất mới |
 | `awaiting_dispatch_consent` | "Có đề xuất đội cứu hộ"; `GET /jobs/:id/offer`, `/consent` | Không thấy | Theo dõi hạn 90 giây; `reassign` |
 | `confirming_team` | "Đang xác nhận đội" (chưa phải "đã có đội") | Lời mời; `/confirm`, `/decline` trong 30 giây | Theo dõi; `reassign` |
@@ -47,11 +47,11 @@ Các nhánh chi tiết (hết hạn 90/30 giây, nhận đồng thời, đổi �
 | Chỉ mục "một xe một ca" thiếu 3 trạng thái (sửa ở R4) | Đã sửa, có test |
 | Báo giá mới **thay** báo giá cũ: nếu kỹ thuật viên quên ghi lại khoản đã tính (`prior`), `amount_due` thấp hơn thực tế | Chưa chặn ở server; quy ước: báo giá sửa đổi phải ghi lại khoản đã tính (kịch bản 2 và 5). App kỹ thuật viên nên điền sẵn các dòng của bản đã duyệt |
 | `new` gộp "đã tiếp nhận" và "đang tìm đội"; `matching` chỉ dùng khi quay lại tìm | Giữ; chưa có bộ chia ca tự đề xuất nên chưa cần tách |
-| Hệ thống chưa tự đề xuất đội cho ca khách vừa tạo | Chưa làm: điều phối tạo đề xuất; cần quyết định chạy tự động theo ca trực |
+| Hệ thống chưa tự đề xuất đội cho ca khách vừa tạo | Đã làm: tự đề xuất khi tạo ca (trừ nguy cơ tức thời) và khi đội từ chối/không phản hồi; đội đã từ chối không được gợi ý lại |
 | Chưa có cờ "ETA tăng trên 5 phút" và "3 phút không cập nhật" | Chưa làm |
 | Phí huỷ / quyết toán phần đã phát sinh khi huỷ giữa chừng, hoàn tiền | Chưa làm (chờ chính sách tiền, mục 13) |
 | Chưa có lịch trực điều phối và đội | Người phụ trách chia theo số ca đang mở; `rescue_vehicle.on_duty` là cờ tay |
 
 ## Kỹ thuật tiếp theo (ngoài phạm vi các giai đoạn R1–R5)
 
-Tự đề xuất đội khi khách tạo ca; ETA từ dịch vụ bản đồ; SSE cho cờ; nhiều instance (bus sự kiện + bộ quét); thông báo đẩy thật; cổng thanh toán và hoàn tiền; biểu phí và chính sách huỷ khi chủ dự án chốt.
+ETA từ dịch vụ bản đồ; SSE cho cờ; nhiều instance (bus sự kiện + bộ quét); thông báo đẩy thật; cổng thanh toán và hoàn tiền; biểu phí và chính sách huỷ khi chủ dự án chốt.

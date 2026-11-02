@@ -50,15 +50,13 @@ describe('kịch bản chấp nhận', () => {
     await prisma.stock_movement.create({ data: { type: 'receive', part_id: part.id, to_location_id: w.vehicle.location_id, qty: 5 } });
 
     const job = await ok(api('POST', '/jobs', w.c, { lat: 10.776, lng: 106.7, vehicle_kind: 'motorbike', symptom: 'flat_tire' }, { 'idempotency-key': 'req-1' }), 201);
-    expect(job).toMatchObject({ status: 'new', owner_dispatcher_id: w.dispatcher.id, location_verified: true });
+    // Hệ thống tự đề xuất đội ngay khi tiếp nhận: khách thấy đề xuất thật (đội, ETA, hạn xác nhận), chưa thấy "đã có đội".
+    expect(job).toMatchObject({ status: 'awaiting_dispatch_consent', owner_dispatcher_id: w.dispatcher.id, location_verified: true });
     expect(job.code).toMatch(/^RQ-\d{4,}$/);
-
-    const [best] = (await ok(api('GET', `/jobs/${job.id}/suggestions`, w.d))).items;
-    expect(best.vehicle.id).toBe(w.vehicle.id);
-    const offer = await ok(api('POST', `/jobs/${job.id}/offers`, w.d, { inspection_fee: 100000 }), 201);
-    // Khách thấy đề xuất thật: đội, ETA, phí, hạn xác nhận; chưa thấy "đã có đội".
-    expect(await ok(api('GET', `/jobs/${job.id}/offer`, w.c))).toMatchObject({ eta_minutes: best.eta_minutes, inspection_fee: 100000, vehicle: { id: w.vehicle.id } });
-    expect((await ok(api('GET', `/jobs/${job.id}`, w.c))).status).toBe('awaiting_dispatch_consent');
+    const offer = await ok(api('GET', `/jobs/${job.id}/offer`, w.c));
+    expect(offer).toMatchObject({ status: 'proposed', inspection_fee: null, vehicle: { id: w.vehicle.id } });
+    expect(offer.eta_minutes).toBeGreaterThan(0);
+    expect((await ok(api('GET', `/jobs/${job.id}/suggestions`, w.d))).items).toEqual([]); // đội đang được giữ
 
     expect((await ok(api('POST', `/offers/${offer.id}/consent`, w.c))).status).toBe('confirming_team');
     expect((await ok(api('GET', `/jobs/${job.id}`, w.c))).status).toBe('confirming_team'); // chưa nhân viên nhận
@@ -90,7 +88,7 @@ describe('kịch bản chấp nhận', () => {
   test('2. ô tô chết máy: sửa tại chỗ không được → khách duyệt vận chuyển → bàn giao → tiền không cộng trùng', async () => {
     const w = await world('car');
     const job = await ok(api('POST', '/jobs', w.c, { lat: 10.776, lng: 106.7, vehicle_kind: 'car', symptom: 'stalled', vehicle_make: 'Toyota', vehicle_model: 'Vios' }), 201);
-    const offer = await ok(api('POST', `/jobs/${job.id}/offers`, w.d, {}), 201);
+    const offer = await ok(api('GET', `/jobs/${job.id}/offer`, w.c));
     await ok(api('POST', `/offers/${offer.id}/consent`, w.c));
     await ok(api('POST', `/offers/${offer.id}/confirm`, w.t));
     for (const s of ['en_route', 'arrived', 'assessing']) await ok(api('POST', `/jobs/${job.id}/status`, w.t, { status: s }));
@@ -122,7 +120,7 @@ describe('kịch bản chấp nhận', () => {
   test('3. nguy cơ tức thời, không GPS: điều phối thấy cờ ngay và tiếp quản, hệ thống không tự điều đội', async () => {
     const w = await world('car');
     const job = await ok(api('POST', '/jobs', w.c, { address: 'Cầu Sài Gòn, làn trong, hướng vào trung tâm', vehicle_kind: 'car', symptom: 'accident', urgency: 'immediate' }), 201);
-    expect(job).toMatchObject({ lat: null, location_verified: false, urgency: 'immediate', owner_dispatcher_id: w.dispatcher.id });
+    expect(job).toMatchObject({ status: 'new', lat: null, location_verified: false, urgency: 'immediate', owner_dispatcher_id: w.dispatcher.id }); // không tự điều đội
     const flags = (await ok(api('GET', '/flags', w.d))).items;
     expect(flags).toMatchObject([{ job_id: job.id, kind: 'immediate', owner_staff_id: w.dispatcher.id }]);
 
@@ -168,7 +166,7 @@ describe('kịch bản chấp nhận', () => {
   test('5. khách từ chối nghiệm thu: ca chưa hoàn tất, có người xử lý tiếp, xử lý lại rồi mới đóng', async () => {
     const w = await world('motorbike');
     const job = await ok(api('POST', '/jobs', w.c, { lat: 10.776, lng: 106.7, vehicle_kind: 'motorbike', symptom: 'flat_tire' }), 201);
-    const offer = await ok(api('POST', `/jobs/${job.id}/offers`, w.d, {}), 201);
+    const offer = await ok(api('GET', `/jobs/${job.id}/offer`, w.c));
     await ok(api('POST', `/offers/${offer.id}/consent`, w.c));
     await ok(api('POST', `/offers/${offer.id}/confirm`, w.t));
     await startToWork(w, job.id, 100000);

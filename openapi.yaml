@@ -112,6 +112,8 @@ paths:
       description: |
         Khách tạo việc cho mình; điều phối tạo thay khách và phải gửi customer_id.
         Cần lat+lng (cùng lúc) hoặc address; ảnh và hồ sơ xe không bắt buộc.
+        Ca không phải nguy cơ tức thời (urgency khác immediate) được hệ thống đề xuất đội ngay nếu có đội phù hợp: phản hồi 201 khi đó có status = awaiting_dispatch_consent
+        (lấy đề xuất bằng GET /jobs/{id}/offer). Không có đội phù hợp thì status = new.
         Gửi lại cùng Idempotency-Key và cùng nội dung trả lại đúng việc đã tạo (201); cùng khoá nhưng khác nội dung trả 409.
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, minLength: 1, maxLength: 100 } }
@@ -224,7 +226,7 @@ paths:
       tags: [Dispatch]
       description: |
         Điều phối tạo đề xuất cho khách và giữ đội trong 90 giây (cấu hình OFFER_TTL_SECONDS). Việc phải đang new hoặc matching.
-        Bỏ vehicle_id thì lấy gợi ý đầu tiên; không có gợi ý trả 409.
+        Bỏ vehicle_id thì lấy gợi ý đầu tiên; không có gợi ý trả 409. Đội đã từ chối, hoặc không phản hồi sau khi khách đồng ý, không còn được gợi ý cho ca này.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         content:
