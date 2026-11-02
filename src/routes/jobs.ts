@@ -6,7 +6,7 @@ import { actorOf, requireRole } from '../auth.js';
 import { audit } from '../audit.js';
 import { prisma } from '../db.js';
 import { HttpError, conflict } from '../errors.js';
-import { changeStatus, findVisibleJob, visibleJobs } from '../jobs.js';
+import { changeStatus, findVisibleJob, pickDispatcher, visibleJobs } from '../jobs.js';
 import { phone as phoneSchema } from './auth.js';
 import { storage } from '../storage.js';
 import { publish } from '../events.js';
@@ -61,14 +61,15 @@ export async function jobRoutes(app: FastifyInstance) {
       if (prev.request_hash !== request_hash) throw conflict('Idempotency-Key đã dùng cho nội dung khác');
       return prisma.rescue_job.findUniqueOrThrow({ where: { id: prev.job_id } });
     };
-    // Điều phối tạo thì tự là người phụ trách ca. Ca do khách tạo được gán người phụ trách ở giai đoạn điều đội.
+    // Điều phối tạo thì tự là người phụ trách ca; ca khác được chia cho điều phối đang ít việc nhất.
     const data = {
       ...body, customer_id: owner, location_verified: body.lat !== undefined,
-      owner_dispatcher_id: p.role === 'dispatcher' ? p.id : null,
+      owner_dispatcher_id: p.role === 'dispatcher' ? p.id : null as string | null,
     };
     try {
       const job = await prisma.$transaction(async (tx) => {
-        const job = await tx.rescue_job.create({ data });
+        // Mọi ca có người phụ trách ngay khi tiếp nhận; chưa có điều phối nào thì bộ quét gán sau.
+        const job = await tx.rescue_job.create({ data: { ...data, owner_dispatcher_id: data.owner_dispatcher_id ?? await pickDispatcher(tx) } });
         await tx.job_event.create({ data: { job_id: job.id, to_status: 'new', ...actorOf(p) } });
         // Nguy cơ tức thời: điều phối phải tiếp quản trước luồng điều đội thông thường.
         if (job.urgency === 'immediate') await tx.job_flag.create({ data: { job_id: job.id, kind: 'immediate', owner_staff_id: job.owner_dispatcher_id } });

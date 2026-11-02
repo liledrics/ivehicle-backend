@@ -66,3 +66,5 @@ Mỗi dòng: quyết định — lý do.
 - R4: `unfulfilled` do điều phối bấm (từ `new`, `matching`, `awaiting_service_consent`), bắt buộc lý do; `cancelled` cũng ghi `outcome`. `towing_needed` cũ vẫn có trong bảng chuyển để KPI cũ chạy, nhưng luồng mới không dùng.
 - R4: `onsite_resolution_rate` = `completed` không phải `towed` / (`completed` + `towing_needed` cũ) — ca vận chuyển hoàn tất vào mẫu số.
 - R4: sửa lỗi R3 — chỉ mục "một xe một ca đang hoạt động" thiếu `assessing`, `awaiting_service_consent`, `transporting` nên xe đang kiểm tra hay vận chuyển vẫn có thể bị gán ca khác; migration 0008 tạo lại chỉ mục, `suggest` dùng cùng danh sách. `awaiting_acceptance` không giữ xe: kỹ thuật viên xong việc là xe rảnh.
+- R5: mọi ca có `owner_dispatcher_id` ngay khi tạo (điều phối đang ít ca chưa kết thúc nhất; chưa có lịch trực nên chưa lọc theo ca), bộ quét gán bù — thay quyết định R1 "ca khách tạo để NULL"; phát hiện khi đi kịch bản không có đội (workflow mục 3).
+- R5: kịch bản chấp nhận nằm ở `test/acceptance.test.ts` và `docs/rescue-acceptance.md`; thêm test đồ thị trạng thái (mọi trạng thái tới được từ `new`, không ngõ cụt).

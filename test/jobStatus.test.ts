@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import type { job_status } from '@prisma/client';
-import { assertTransition, canTransition } from '../src/jobStatus.js';
+import { TRANSITIONS, assertTransition, canTransition } from '../src/jobStatus.js';
 
 const ALL: job_status[] = [
   'new', 'matching', 'awaiting_dispatch_consent', 'confirming_team', 'assigned', 'accepted', 'en_route', 'arrived',
@@ -27,4 +27,14 @@ test.each(ALL.flatMap((from) => ALL.map((to) => [from, to] as const)))('%s → %
   expect(canTransition(from, to)).toBe(ok);
   if (ok) expect(() => assertTransition(from, to)).not.toThrow();
   else expect(() => assertTransition(from, to)).toThrow(expect.objectContaining({ status: 409, code: 'invalid_transition' }));
+});
+
+// Không có trạng thái mồ côi hay ngõ cụt: mọi trạng thái đều tới được từ `new`, và mọi trạng thái chưa kết thúc đều có lối ra.
+test('đồ thị trạng thái: tới được từ new, không ngõ cụt', () => {
+  const reach = new Set<job_status>(['new']);
+  for (const s of reach) for (const t of TRANSITIONS[s]) reach.add(t);
+  expect(ALL.filter((s) => !reach.has(s))).toEqual([]);
+  const TERMINAL = new Set<job_status>(['completed', 'towing_needed', 'cancelled', 'unfulfilled']);
+  expect(ALL.filter((s) => TRANSITIONS[s].length === 0 && !TERMINAL.has(s))).toEqual([]);
+  for (const s of TERMINAL) expect(TRANSITIONS[s]).toEqual([]);
 });

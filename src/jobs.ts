@@ -21,6 +21,16 @@ export async function findVisibleJob(p: Principal, id: string) {
 
 export const LIVE_OFFER: offer_status[] = ['proposed', 'accepted_by_customer'];
 
+// Người phụ trách mỗi ca: điều phối đang có ít ca chưa kết thúc nhất (chưa có lịch trực nên chưa lọc theo ca).
+export async function pickDispatcher(tx: Tx): Promise<string | null> {
+  const [row] = await tx.$queryRaw<{ id: string }[]>`
+    SELECT s.id FROM staff s
+    LEFT JOIN rescue_job j ON j.owner_dispatcher_id = s.id AND j.status NOT IN ('completed', 'towing_needed', 'cancelled', 'unfulfilled')
+    WHERE s.role = 'dispatcher' AND s.locked_at IS NULL
+    GROUP BY s.id ORDER BY count(j.id), s.created_at LIMIT 1`;
+  return row?.id ?? null;
+}
+
 type JobUpdate = Prisma.rescue_jobUncheckedUpdateManyInput;
 
 // Quy tắc số 3: đổi trạng thái và ghi job_event trong cùng giao dịch.

@@ -2,7 +2,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import { SYSTEM } from './auth.js';
 import { prisma } from './db.js';
 import { HttpError } from './errors.js';
-import { changeStatus } from './jobs.js';
+import { changeStatus, pickDispatcher } from './jobs.js';
 
 const NO_TEAM_AFTER_S = 60;
 const LATE_START_AFTER_S = 120;
@@ -23,6 +23,15 @@ export async function sweep(now = new Date()) {
       if (!(err instanceof HttpError)) throw err; // bị người dùng xử lý trước: bỏ qua
     }
   };
+  // Ca chưa có người phụ trách (lúc tạo chưa có điều phối nào) thì gán ngay khi có.
+  const unowned = await prisma.rescue_job.findMany({
+    where: { owner_dispatcher_id: null, status: { notIn: ['completed', 'towing_needed', 'cancelled', 'unfulfilled'] } }, select: { id: true },
+  });
+  for (const j of unowned) {
+    const owner = await pickDispatcher(prisma);
+    if (owner) await prisma.rescue_job.updateMany({ where: { id: j.id, owner_dispatcher_id: null }, data: { owner_dispatcher_id: owner } });
+  }
+
   const lapsedForCustomer = await prisma.dispatch_offer.findMany({ where: { status: 'proposed', expires_at: { lte: now } } });
   for (const o of lapsedForCustomer) await expire(o, 'proposed', 'Đề xuất hết hạn');
   const lapsedForTeam = await prisma.dispatch_offer.findMany({ where: { status: 'accepted_by_customer', team_expires_at: { lte: now } } });

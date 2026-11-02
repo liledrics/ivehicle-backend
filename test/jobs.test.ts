@@ -125,12 +125,12 @@ describe('tiếp nhận (R1)', () => {
     app.inject({ method: 'POST', url: '/jobs', headers: { ...headers, ...extra }, payload });
 
   test('khách không GPS, không rõ lỗi, không ảnh/hồ sơ xe vẫn tạo được ca có mã RQ', async () => {
-    const { h } = await setup();
+    const { h, dispatcher } = await setup();
     const res = await create(h.c, { address: 'Gần cây xăng Petrolimex, Nguyễn Văn Linh', vehicle_kind: 'motorbike' });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({
       status: 'new', lat: null, lng: null, location_verified: false, symptom: 'unknown', urgency: 'normal',
-      power_type: 'unknown', description: null, owner_dispatcher_id: null,
+      power_type: 'unknown', description: null, owner_dispatcher_id: dispatcher.id,
     });
     expect(res.json().code).toMatch(/^RQ-\d{4,}$/);
   });
