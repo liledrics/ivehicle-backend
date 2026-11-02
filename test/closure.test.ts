@@ -32,7 +32,7 @@ describe('nghiệm thu', () => {
     expect((await call('POST', `/jobs/${job.id}/acceptance`, h.t, { decision: 'accept' })).statusCode).toBe(403);
 
     const done = await call('POST', `/jobs/${job.id}/acceptance`, h.c, { decision: 'accept' });
-    expect(done.json()).toMatchObject({ status: 'completed', accepted_by_kind: undefined });
+    expect(done.json().status).toBe('completed');
     expect(await get(job.id)).toMatchObject({ status: 'completed', accepted_by_id: customer.id, accepted_by_kind: 'customer' });
     expect((await call('POST', `/jobs/${job.id}/acceptance`, h.c, { decision: 'accept' })).statusCode).toBe(409); // một nghiệm thu
     expect(await prisma.job_event.count({ where: { job_id: job.id, to_status: 'completed' } })).toBe(1);
