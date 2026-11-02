@@ -66,8 +66,8 @@ export async function quoteRoutes(app: FastifyInstance) {
     };
     try {
       if (job.status === 'awaiting_service_consent') await prisma.$transaction(make);
-      else if (job.status === 'assessing' || job.status === 'in_progress') await changeStatus(p, id, 'awaiting_service_consent', { inTx: make });
-      else throw conflict('Chỉ gửi báo giá khi đang kiểm tra, đang xử lý hoặc đang chờ khách duyệt');
+      else if (job.status === 'assessing' || job.status === 'in_progress' || job.status === 'awaiting_acceptance') await changeStatus(p, id, 'awaiting_service_consent', { inTx: make });
+      else throw conflict('Chỉ gửi báo giá khi đang kiểm tra, đang xử lý, chờ nghiệm thu hoặc đang chờ khách duyệt');
     } catch (err) {
       // Hai báo giá gửi cùng lúc: một bên trùng version hoặc chỉ mục "một báo giá chờ duyệt".
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') throw conflict('Có báo giá khác vừa được gửi, hãy tải lại');

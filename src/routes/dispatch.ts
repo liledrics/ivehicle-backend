@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { Prisma } from '@prisma/client';
 import type { rescue_job } from '@prisma/client';
 import { requireRole } from '../auth.js';
+import { audit } from '../audit.js';
 import { prisma } from '../db.js';
 import { env } from '../env.js';
 import { conflict, notFound } from '../errors.js';
@@ -17,7 +18,7 @@ export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: numb
   return 2 * 6371 * Math.asin(Math.sqrt(a));
 }
 
-const ACTIVE = ['confirming_team', 'assigned', 'accepted', 'en_route', 'arrived', 'in_progress'] as const;
+const ACTIVE = ['confirming_team', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'transporting'] as const;
 
 // shortcut: ETA = đường chim bay ÷ tốc độ cấu hình, chưa tính đường đi/giao thông; khi gắn dịch vụ bản đồ thì thay hàm này.
 export function etaFor(job: Pick<rescue_job, 'lat' | 'lng'>, v: { last_lat: number | null; last_lng: number | null }) {
@@ -105,6 +106,29 @@ export async function dispatchRoutes(app: FastifyInstance) {
       inTx: (tx) => tx.dispatch_offer.updateMany({ where: { job_id: id, status: { in: LIVE_OFFER } }, data: { status: 'superseded' } }),
     });
     return job;
+  });
+
+  const reason = z.object({ note: z.string().trim().min(1).max(2000) });
+
+  app.post('/jobs/:id/unfulfilled', dispatcher, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const { note } = reason.parse(req.body);
+    const { job } = await changeStatus(req.principal, id, 'unfulfilled', {
+      note, data: { outcome: 'unfulfilled' },
+      inTx: (tx, j) => audit(tx, req.principal, 'job.unfulfilled', 'rescue_job', j.id, { note }),
+    });
+    return job;
+  });
+
+  app.post('/jobs/:id/payment-issue', dispatcher, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const { note } = reason.parse(req.body);
+    const job = await findVisibleJob(req.principal, id);
+    if (job.status !== 'awaiting_acceptance' && job.status !== 'completed') throw conflict('Chỉ đối soát tiền khi chờ nghiệm thu hoặc đã hoàn tất');
+    return prisma.$transaction(async (tx) => {
+      await audit(tx, req.principal, 'payment.reconcile', 'rescue_job', id, { note });
+      return tx.rescue_job.update({ where: { id }, data: { payment_status: 'reconciling' } });
+    });
   });
 
   app.get('/flags', dispatcher, async () => ({

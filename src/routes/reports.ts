@@ -29,7 +29,7 @@ export async function reportRoutes(app: FastifyInstance) {
       SELECT
         (SELECT count(*) FROM jobs)::int AS total_jobs,
         (SELECT avg(extract(epoch FROM assigned_at - created_at)) / 60 FROM first_assign)::float8 AS avg_response_minutes,
-        (SELECT count(*) FILTER (WHERE status = 'completed')::float8
+        (SELECT count(*) FILTER (WHERE status = 'completed' AND outcome IS DISTINCT FROM 'towed')::float8
                 / nullif(count(*) FILTER (WHERE status IN ('completed', 'towing_needed')), 0) FROM jobs) AS onsite_resolution_rate,
         (SELECT count(*) FILTER (WHERE status = 'approved')::float8
                 / nullif(count(*) FILTER (WHERE status IN ('approved', 'rejected')), 0) FROM requests) AS parts_fulfillment_rate`;

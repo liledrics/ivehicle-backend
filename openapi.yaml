@@ -408,7 +408,7 @@ paths:
   /jobs/{id}/cancel:
     post:
       tags: [Jobs]
-      description: Khách (việc của mình) hoặc điều phối. Huỷ được trước khi xe cứu hộ lên đường, và khi đang kiểm tra hoặc chờ duyệt phương án; không huỷ được khi đang en_route trở đi trừ hai trạng thái đó.
+      description: Khách (việc của mình) hoặc điều phối. Huỷ được trước khi xe cứu hộ lên đường, và khi đang kiểm tra hoặc chờ duyệt phương án; không huỷ được khi đang en_route trở đi trừ hai trạng thái đó. outcome = cancelled.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         content:
@@ -527,17 +527,124 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
-  /jobs/{id}/complete:
+  /jobs/{id}/result:
     post:
       tags: [Field]
-      description: in_progress → completed.
+      description: |
+        Kỹ thuật viên báo kết quả xử lý: in_progress (outcome fixed_onsite hoặc temp_support) hoặc transporting (outcome towed) → awaiting_acceptance.
+        temp_support và towed bắt buộc có note (giới hạn còn lại; nơi giao, người nhận). amount_due lấy từ báo giá đã duyệt mới nhất.
+        Việc chỉ completed sau khi khách nghiệm thu (POST /jobs/{id}/acceptance).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
+        required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/Note' }
+            schema:
+              type: object
+              required: [outcome]
+              properties:
+                outcome: { type: string, enum: [fixed_onsite, temp_support, towed] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
       responses:
         '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/acceptance:
+    post:
+      tags: [Jobs]
+      description: |
+        Khách nghiệm thu: accept → completed; need_help giữ việc ở awaiting_acceptance, mở cờ dispute và ghi audit_log.
+        Điều phối ghi thay khách phải có note (căn cứ). Không tự nghiệm thu khi hết thời gian.
+        Để xử lý lại, kỹ thuật viên gửi báo giá mới (POST /jobs/{id}/quotes) từ awaiting_acceptance.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [accept, need_help] }
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/unfulfilled:
+    post:
+      tags: [Dispatch]
+      description: Điều phối kết thúc ca không thể phục vụ (new, matching hoặc awaiting_service_consent), phải ghi lý do. outcome = unfulfilled.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/payments:
+    post:
+      tags: [Jobs]
+      description: |
+        Ghi nhận thu tiền (thủ công) khi việc đang awaiting_acceptance hoặc completed. Gửi lại cùng external_ref và cùng số tiền trả 200 với dòng đã ghi;
+        cùng external_ref khác số tiền trả 409. Tiền không ảnh hưởng trạng thái cứu hộ.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, method, external_ref]
+              properties:
+                amount: { type: integer, minimum: 1 }
+                method: { type: string, enum: [cash, transfer] }
+                external_ref: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        '200':
+          description: Dòng đã ghi trước đó
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '201':
+          description: Đã ghi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/payment-issue:
+    post:
+      tags: [Dispatch]
+      description: Điều phối chuyển tiền sang chờ đối soát (lỗi hoặc tranh chấp thanh toán). Không đổi trạng thái cứu hộ.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
@@ -911,7 +1018,7 @@ components:
     StaffRole: { type: string, enum: [dispatcher, technician, warehouse, admin] }
     JobStatus:
       type: string
-      enum: [new, matching, awaiting_dispatch_consent, confirming_team, assigned, accepted, en_route, arrived, assessing, awaiting_service_consent, in_progress, transporting, completed, towing_needed, cancelled]
+      enum: [new, matching, awaiting_dispatch_consent, confirming_team, assigned, accepted, en_route, arrived, assessing, awaiting_service_consent, in_progress, transporting, awaiting_acceptance, completed, towing_needed, cancelled, unfulfilled]
 
     Principal:
       type: object
@@ -999,6 +1106,16 @@ components:
         opened_at: { type: string, format: date-time }
         closed_at: { type: string, format: date-time, nullable: true }
 
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        amount: { type: integer }
+        method: { type: string, enum: [cash, transfer] }
+        external_ref: { type: string }
+        created_at: { type: string, format: date-time }
+
     Customer:
       type: object
       properties:
@@ -1049,6 +1166,12 @@ components:
         urgency: { $ref: '#/components/schemas/Urgency' }
         owner_dispatcher_id: { type: string, format: uuid, nullable: true }
         description: { type: string, nullable: true }
+        outcome: { type: string, enum: [fixed_onsite, temp_support, towed, cancelled, unfulfilled], nullable: true }
+        result_note: { type: string, nullable: true }
+        accepted_at: { type: string, format: date-time, nullable: true }
+        payment_status: { type: string, enum: [not_due, pending, paid, reconciling] }
+        amount_due: { type: integer, nullable: true }
+        amount_paid: { type: integer }
         vehicle_make: { type: string, nullable: true }
         vehicle_model: { type: string, nullable: true }
         vehicle_plate: { type: string, nullable: true }
@@ -1075,6 +1198,7 @@ components:
           properties:
             events: { type: array, items: { $ref: '#/components/schemas/JobEvent' } }
             parts: { type: array, items: { $ref: '#/components/schemas/StockMovement' } }
+            payments: { type: array, items: { $ref: '#/components/schemas/Payment' } }
             photos:
               type: array
               items:

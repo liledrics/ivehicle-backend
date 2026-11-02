@@ -21,7 +21,7 @@ export async function findVisibleJob(p: Principal, id: string) {
 
 export const LIVE_OFFER: offer_status[] = ['proposed', 'accepted_by_customer'];
 
-type JobUpdate = { assigned_vehicle_id?: string | null; owner_dispatcher_id?: string };
+type JobUpdate = Prisma.rescue_jobUncheckedUpdateManyInput;
 
 // Quy tắc số 3: đổi trạng thái và ghi job_event trong cùng giao dịch.
 // updateMany kèm điều kiện status cũ chặn hai người đổi cùng lúc.
@@ -46,7 +46,7 @@ export async function changeStatus(
       },
     });
     // Việc đã huỷ thì đề xuất đang giữ đội phải được thả.
-    if (to === 'cancelled') {
+    if (to === 'cancelled' || to === 'unfulfilled') {
       await tx.dispatch_offer.updateMany({ where: { job_id: id, status: { in: LIVE_OFFER } }, data: { status: 'superseded' } });
     }
     await opts.inTx?.(tx, job);

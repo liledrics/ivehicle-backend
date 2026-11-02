@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { actorOf, requireRole } from '../auth.js';
 import { prisma, type Tx } from '../db.js';
-import { forbidden } from '../errors.js';
+import { HttpError, forbidden } from '../errors.js';
 import { changeStatus, findVisibleJob } from '../jobs.js';
 import { storage } from '../storage.js';
 import { publish } from '../events.js';
@@ -33,10 +33,26 @@ export async function fieldRoutes(app: FastifyInstance) {
     return (await changeStatus(req.principal, id, body.status, { note: body.note })).job;
   });
 
-  app.post('/jobs/:id/complete', tech, async (req) => {
+  app.post('/jobs/:id/result', tech, async (req) => {
     const { id } = idParams.parse(req.params);
-    const { note } = noteBody.parse(req.body);
-    return (await changeStatus(req.principal, id, 'completed', { note })).job;
+    const body = z.object({
+      outcome: z.enum(['fixed_onsite', 'temp_support', 'towed']),
+      note: z.string().trim().min(1).max(2000).optional(),
+    }).refine((b) => b.outcome === 'fixed_onsite' || b.note, { message: 'Hỗ trợ tạm thời và vận chuyển phải ghi note (giới hạn còn lại, nơi giao, người nhận)', path: ['note'] })
+      .parse(req.body);
+    const job = await findVisibleJob(req.principal, id);
+    // Kết quả phải khớp nhánh đã được khách duyệt: vận chuyển → towed, sửa tại chỗ → fixed_onsite/temp_support.
+    if (job.status === 'transporting' && body.outcome !== 'towed') throw new HttpError(400, 'validation_error', 'Đang vận chuyển: kết quả phải là towed');
+    if (job.status === 'in_progress' && body.outcome === 'towed') throw new HttpError(400, 'validation_error', 'Chưa duyệt vận chuyển: không báo towed');
+    await changeStatus(req.principal, id, 'awaiting_acceptance', {
+      note: body.note, data: { outcome: body.outcome, result_note: body.note },
+      inTx: async (tx) => {
+        const quote = await tx.quote.findFirst({ where: { job_id: id, status: 'approved' }, orderBy: { version: 'desc' } });
+        const due = quote?.total_amount ?? 0;
+        await tx.rescue_job.update({ where: { id }, data: { amount_due: due, payment_status: due > 0 ? 'pending' : 'not_due' } });
+      },
+    });
+    return prisma.rescue_job.findUniqueOrThrow({ where: { id } });
   });
 
   app.put('/vehicles/:id/location', tech, async (req) => {

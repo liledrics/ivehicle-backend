@@ -93,7 +93,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     const body = locationBody.parse(req.body);
     const before = await findVisibleJob(req.principal, id);
-    if (['completed', 'towing_needed', 'cancelled'].includes(before.status)) throw conflict('Việc đã kết thúc, không đổi được vị trí');
+    if (['completed', 'towing_needed', 'cancelled', 'unfulfilled'].includes(before.status)) throw conflict('Việc đã kết thúc, không đổi được vị trí');
     // Chỉ có địa chỉ: toạ độ cũ không còn đúng nên xoá, và chờ điều phối xác minh.
     return prisma.rescue_job.update({
       where: { id },
@@ -117,22 +117,72 @@ export async function jobRoutes(app: FastifyInstance) {
   app.get('/jobs/:id', { preHandler: requireRole('customer', 'technician', 'dispatcher', 'admin') }, async (req) => {
     const { id } = idParams.parse(req.params);
     const job = await findVisibleJob(req.principal, id);
-    const [events, parts, photos] = await Promise.all([
+    const [events, parts, photos, payments] = await Promise.all([
       prisma.job_event.findMany({ where: { job_id: id }, orderBy: { id: 'asc' } }),
       prisma.stock_movement.findMany({ where: { job_id: id, type: 'issue_to_job' }, orderBy: { id: 'asc' } }),
       prisma.job_photo.findMany({ where: { job_id: id }, orderBy: { created_at: 'asc' } }),
+      prisma.payment_record.findMany({ where: { job_id: id }, orderBy: { created_at: 'asc' }, select: { id: true, job_id: true, amount: true, method: true, external_ref: true, created_at: true } }),
     ]);
     return {
-      ...job, events, parts,
+      ...job, events, parts, payments,
       photos: photos.map((ph) => ({ id: ph.id, url: storage.downloadUrl(ph.storage_key), created_at: ph.created_at })),
     };
+  });
+
+  app.post('/jobs/:id/acceptance', { preHandler: requireRole('customer', 'dispatcher', 'admin') }, async (req) => {
+    const { id } = idParams.parse(req.params);
+    const p = req.principal;
+    const body = z.object({ decision: z.enum(['accept', 'need_help']), note: z.string().trim().min(1).max(2000).optional() })
+      .refine((b) => p.kind === 'customer' || b.note, { message: 'Điều phối ghi thay khách phải có note (căn cứ)', path: ['note'] })
+      .parse(req.body);
+    if (body.decision === 'accept') {
+      const { job } = await changeStatus(p, id, 'completed', {
+        note: body.note, data: { accepted_at: new Date(), accepted_by_kind: p.kind, accepted_by_id: p.id },
+        inTx: (tx, j) => audit(tx, p, p.kind === 'staff' ? 'acceptance.accept_on_behalf' : 'acceptance.accept', 'rescue_job', j.id, { note: body.note ?? null }),
+      });
+      return job;
+    }
+    const job = await findVisibleJob(p, id);
+    if (job.status !== 'awaiting_acceptance') throw conflict('Chỉ phản ánh khi việc đang chờ nghiệm thu');
+    // Việc giữ nguyên chờ nghiệm thu; điều phối nhận cờ để thống nhất xử lý lại.
+    await prisma.$transaction(async (tx) => {
+      await tx.job_flag.createMany({ data: [{ job_id: id, kind: 'dispute', owner_staff_id: job.owner_dispatcher_id }], skipDuplicates: true });
+      await audit(tx, p, 'acceptance.need_help', 'rescue_job', id, { note: body.note ?? null });
+    });
+    return job;
+  });
+
+  app.post('/jobs/:id/payments', { preHandler: requireRole('technician', 'dispatcher', 'admin') }, async (req, reply) => {
+    const { id } = idParams.parse(req.params);
+    const body = z.object({ amount: z.number().int().min(1).max(2_000_000_000), method: z.enum(['cash', 'transfer']), external_ref: z.string().trim().min(1).max(100) }).parse(req.body);
+    const p = req.principal;
+    const job = await findVisibleJob(p, id);
+    if (job.status !== 'awaiting_acceptance' && job.status !== 'completed') throw conflict('Chỉ ghi nhận tiền khi chờ nghiệm thu hoặc đã hoàn tất');
+    try {
+      const rec = await prisma.$transaction(async (tx) => {
+        const rec = await tx.payment_record.create({ data: { job_id: id, ...body, recorded_by: p.id } });
+        const { _sum } = await tx.payment_record.aggregate({ where: { job_id: id }, _sum: { amount: true } });
+        const paid = _sum.amount ?? 0;
+        const due = job.amount_due ?? 0;
+        // Thu đủ → paid; thu thừa → đối soát; chưa đủ → vẫn pending.
+        const payment_status = paid > due ? 'reconciling' : paid === due ? 'paid' : 'pending';
+        await tx.rescue_job.update({ where: { id }, data: { amount_paid: paid, payment_status } });
+        return rec;
+      });
+      return reply.status(201).send(rec);
+    } catch (err) {
+      if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
+      const prev = await prisma.payment_record.findUniqueOrThrow({ where: { job_id_external_ref: { job_id: id, external_ref: body.external_ref } } });
+      if (prev.amount !== body.amount || prev.method !== body.method) throw conflict('external_ref đã dùng cho giao dịch khác');
+      return prev;
+    }
   });
 
   app.post('/jobs/:id/cancel', { preHandler: requireRole('customer', 'dispatcher', 'admin') }, async (req) => {
     const { id } = idParams.parse(req.params);
     const { note } = noteBody.parse(req.body);
     const { job } = await changeStatus(req.principal, id, 'cancelled', {
-      note,
+      note, data: { outcome: 'cancelled' },
       inTx: (tx, j) => audit(tx, req.principal, 'job.cancel', 'rescue_job', j.id, { note: note ?? null }),
     });
     return job;

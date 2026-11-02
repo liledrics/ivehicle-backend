@@ -14,6 +14,7 @@ export const logPush = (log: FastifyBaseLogger): PushProvider => ({
 
 const STATUS_TEXT: Record<string, string> = {
   matching: 'Đang tìm đội khác', awaiting_dispatch_consent: 'Có đề xuất đội cứu hộ', confirming_team: 'Đang xác nhận đội',
+  awaiting_acceptance: 'Vui lòng xác nhận kết quả', unfulfilled: 'Chưa thể cung cấp cứu hộ',
   assessing: 'Đang kiểm tra xe', awaiting_service_consent: 'Chờ bạn duyệt phương án', transporting: 'Đang vận chuyển xe',
   accepted: 'Kỹ thuật viên đã nhận việc', en_route: 'Xe cứu hộ đang tới', arrived: 'Xe cứu hộ đã tới nơi',
   in_progress: 'Đang xử lý', completed: 'Đã xử lý xong', towing_needed: 'Cần kéo xe', cancelled: 'Việc đã huỷ',

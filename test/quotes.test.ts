@@ -39,7 +39,7 @@ describe('báo giá và chấp thuận', () => {
     expect(q.statusCode).toBe(201);
     expect(q.json()).toMatchObject({ version: 1, status: 'proposed', total_amount: 100000 });
     expect(await status(job.id)).toBe('awaiting_service_consent');
-    expect((await call('POST', `/jobs/${job.id}/complete`, h.t)).statusCode).toBe(409);
+    expect((await call('POST', `/jobs/${job.id}/result`, h.t, { outcome: 'fixed_onsite' })).statusCode).toBe(409);
     expect((await call('POST', `/jobs/${job.id}/parts`, h.t, { part_id: crypto.randomUUID(), qty: 1 })).statusCode).toBe(409);
   });
 
@@ -84,7 +84,7 @@ describe('báo giá và chấp thuận', () => {
     expect(rej.json()).toMatchObject({ status: 'rejected' });
     expect(await status(job.id)).toBe('awaiting_service_consent');
     expect((await call('POST', `/quotes/${v2.id}/approve`, h.c)).statusCode).toBe(409);
-    expect((await call('POST', `/jobs/${job.id}/complete`, h.t)).statusCode).toBe(409);
+    expect((await call('POST', `/jobs/${job.id}/result`, h.t, { outcome: 'fixed_onsite' })).statusCode).toBe(409);
     const flags = (await call('GET', '/flags', h.d)).json().items;
     expect(flags).toMatchObject([{ job_id: job.id, kind: 'dispute', owner_staff_id: dispatcher.id }]);
     // Điều phối xử lý tiếp: kỹ thuật viên gửi lại phạm vi đã duyệt thì làm tiếp được.
@@ -118,7 +118,8 @@ describe('báo giá và chấp thuận', () => {
     expect(detail.events.map((e: { to_status: string }) => e.to_status).slice(-2)).toEqual(['awaiting_service_consent', 'transporting']);
     // Đang vận chuyển không huỷ tức thì.
     expect((await call('POST', `/jobs/${job.id}/cancel`, h.c)).statusCode).toBe(409);
-    expect((await call('POST', `/jobs/${job.id}/complete`, h.t)).json().status).toBe('completed');
+    expect((await call('POST', `/jobs/${job.id}/result`, h.t, { outcome: 'fixed_onsite' })).statusCode).toBe(400); // đã duyệt vận chuyển
+    expect((await call('POST', `/jobs/${job.id}/result`, h.t, { outcome: 'towed', note: 'Giao cho anh Minh tại garage' })).json().status).toBe('awaiting_acceptance');
   });
 
   test('kiểm tra tổng và dấu của dòng; tổng do server tính', async () => {

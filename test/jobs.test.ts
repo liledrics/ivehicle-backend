@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { prisma } from '../src/db.js';
 import { haversineKm } from '../src/routes/dispatch.js';
-import { bearer, makeCustomer, makeStaff, makeVehicle, resetDb, startService, testApp } from './helpers.js';
+import { bearer, finishJob, makeCustomer, makeStaff, makeVehicle, resetDb, startService, testApp } from './helpers.js';
 
 const app = await testApp();
 afterAll(() => app.close());
@@ -41,12 +41,11 @@ describe('luồng việc cứu hộ', () => {
       expect(res.json().status).toBe(status);
     }
     await startService(app, job.id, h, 'Bắt đầu kiểm tra');
-    const done = await post(`/jobs/${job.id}/complete`, h.t, { note: 'Xong' });
-    expect(done.json().status).toBe('completed');
+    expect((await finishJob(app, job.id, h)).json().status).toBe('completed');
 
     const detail = (await app.inject({ method: 'GET', url: `/jobs/${job.id}`, headers: h.c })).json();
     expect(detail.events.map((e: { to_status: string }) => e.to_status))
-      .toEqual(['new', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'completed']);
+      .toEqual(['new', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'awaiting_acceptance', 'completed']);
     expect(detail.events[1]).toMatchObject({ from_status: 'new', vehicle_id: vehicle.id, actor_kind: 'staff' });
     expect(detail.events[5].note).toBe('Bắt đầu kiểm tra');
   });
@@ -76,7 +75,7 @@ describe('luồng việc cứu hộ', () => {
   test('sai trạng thái trả 409 và không ghi job_event', async () => {
     const { vehicle, h, job } = await setup();
     await post(`/jobs/${job.id}/assign`, h.d, { vehicle_id: vehicle.id });
-    const res = await post(`/jobs/${job.id}/complete`, h.t);
+    const res = await post(`/jobs/${job.id}/result`, h.t, { outcome: 'fixed_onsite' });
     expect(res.statusCode).toBe(409);
     expect(await prisma.job_event.count({ where: { job_id: job.id } })).toBe(2);
   });

@@ -53,6 +53,12 @@ export async function startService(app: FastifyInstance, jobId: string, h: { t: 
   return q.json();
 }
 
+// Kỹ thuật viên báo kết quả tại chỗ, khách nghiệm thu → completed.
+export async function finishJob(app: FastifyInstance, jobId: string, h: { t: Record<string, string>; c: Record<string, string> }) {
+  await app.inject({ method: 'POST', url: `/jobs/${jobId}/result`, headers: h.t, payload: { outcome: 'fixed_onsite' } });
+  return app.inject({ method: 'POST', url: `/jobs/${jobId}/acceptance`, headers: h.c, payload: { decision: 'accept' } });
+}
+
 export async function makeCapability(vehicle_id: string, vehicle_kind: 'motorbike' | 'car', power_type: 'petrol' | 'diesel' | 'electric' | 'unknown' = 'petrol') {
   await prisma.vehicle_capability.create({ data: { vehicle_id, vehicle_kind, power_type } });
 }
