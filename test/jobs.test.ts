@@ -15,7 +15,7 @@ async function setup() {
   const h = { c: bearer(app, customer), d: bearer(app, dispatcher), t: bearer(app, tech) };
   const created = await app.inject({
     method: 'POST', url: '/jobs', headers: h.c,
-    payload: { lat: 10.776, lng: 106.700, description: 'Thủng lốp', vehicle_make: 'Toyota', vehicle_model: 'Vios' },
+    payload: { lat: 10.776, lng: 106.700, vehicle_kind: 'car', description: 'Thủng lốp', vehicle_make: 'Toyota', vehicle_model: 'Vios' },
   });
   expect(created.statusCode).toBe(201);
   return { customer, vehicle, dispatcher, tech, h, job: created.json() };
@@ -102,7 +102,7 @@ describe('luồng việc cứu hộ', () => {
   test('danh sách: lọc theo trạng thái, khách chỉ thấy việc của mình', async () => {
     const { h, job } = await setup();
     const other = await makeCustomer();
-    await post('/jobs', bearer(app, other), { lat: 10, lng: 106, description: 'x' });
+    await post('/jobs', bearer(app, other), { lat: 10, lng: 106, vehicle_kind: 'car', description: 'x' });
     const mine = (await app.inject({ method: 'GET', url: '/jobs', headers: h.c })).json();
     expect(mine.total).toBe(1);
     expect(mine.items[0].id).toBe(job.id);
@@ -114,9 +114,82 @@ describe('luồng việc cứu hộ', () => {
 
   test('điều phối tạo việc phải gửi customer_id', async () => {
     const { h, customer } = await setup();
-    expect((await post('/jobs', h.d, { lat: 10, lng: 106, description: 'x' })).statusCode).toBe(400);
-    const ok = await post('/jobs', h.d, { lat: 10, lng: 106, description: 'x', customer_id: customer.id });
+    expect((await post('/jobs', h.d, { lat: 10, lng: 106, vehicle_kind: 'car', description: 'x' })).statusCode).toBe(400);
+    const ok = await post('/jobs', h.d, { lat: 10, lng: 106, vehicle_kind: 'car', description: 'x', customer_id: customer.id });
     expect(ok.statusCode).toBe(201);
+  });
+});
+
+describe('tiếp nhận (R1)', () => {
+  const create = (headers: Record<string, string>, payload: object, extra: Record<string, string> = {}) =>
+    app.inject({ method: 'POST', url: '/jobs', headers: { ...headers, ...extra }, payload });
+
+  test('khách không GPS, không rõ lỗi, không ảnh/hồ sơ xe vẫn tạo được ca có mã RQ', async () => {
+    const { h } = await setup();
+    const res = await create(h.c, { address: 'Gần cây xăng Petrolimex, Nguyễn Văn Linh', vehicle_kind: 'motorbike' });
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      status: 'new', lat: null, lng: null, location_verified: false, symptom: 'unknown', urgency: 'normal',
+      power_type: 'unknown', description: null, owner_dispatcher_id: null,
+    });
+    expect(res.json().code).toMatch(/^RQ-\d{4,}$/);
+  });
+
+  test('thiếu vị trí, hoặc chỉ một nửa toạ độ, bị 400', async () => {
+    const { h } = await setup();
+    expect((await create(h.c, { vehicle_kind: 'car' })).statusCode).toBe(400);
+    expect((await create(h.c, { lat: 10, vehicle_kind: 'car' })).statusCode).toBe(400);
+    expect((await create(h.c, { address: 'x' })).statusCode).toBe(400); // thiếu loại xe
+  });
+
+  test('điều phối tạo thì là người phụ trách; có GPS thì vị trí đã xác minh', async () => {
+    const { h, dispatcher, customer } = await setup();
+    const res = await create(h.d, { customer_id: customer.id, lat: 10, lng: 106, vehicle_kind: 'car', symptom: 'flat_tire', urgency: 'priority' });
+    expect(res.json()).toMatchObject({ owner_dispatcher_id: dispatcher.id, location_verified: true, symptom: 'flat_tire', urgency: 'priority' });
+  });
+
+  test('POST /customers: tạo khách theo số điện thoại, gọi lại trả khách cũ; khách không được gọi', async () => {
+    const { h } = await setup();
+    const a = await app.inject({ method: 'POST', url: '/customers', headers: h.d, payload: { phone: '+84901234567', full_name: 'An' } });
+    const b = await app.inject({ method: 'POST', url: '/customers', headers: h.d, payload: { phone: '+84901234567' } });
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect(b.json().id).toBe(a.json().id);
+    expect((await app.inject({ method: 'POST', url: '/customers', headers: h.c, payload: { phone: '+84901234568' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/customers', headers: h.d, payload: { phone: 'abc' } })).statusCode).toBe(400);
+  });
+
+  test('Idempotency-Key: gửi lại (kể cả đồng thời) chỉ tạo một ca; khác nội dung bị 409', async () => {
+    const { h } = await setup();
+    const body = { lat: 10, lng: 106, vehicle_kind: 'car' };
+    const before = await prisma.rescue_job.count();
+    const [a, b] = await Promise.all([create(h.c, body, { 'idempotency-key': 'k1' }), create(h.c, body, { 'idempotency-key': 'k1' })]);
+    expect([a.statusCode, b.statusCode]).toEqual([201, 201]);
+    expect(b.json().id).toBe(a.json().id);
+    expect(await prisma.rescue_job.count()).toBe(before + 1);
+    expect(await prisma.job_event.count({ where: { job_id: a.json().id } })).toBe(1);
+    const diff = await create(h.c, { ...body, vehicle_kind: 'motorbike' }, { 'idempotency-key': 'k1' });
+    expect(diff.statusCode).toBe(409);
+  });
+
+  test('PATCH location: khách đổi sang điểm an toàn; chỉ địa chỉ thì xoá toạ độ cũ; việc kết thúc bị 409', async () => {
+    const { h, job } = await setup();
+    const moved = await app.inject({ method: 'PATCH', url: `/jobs/${job.id}/location`, headers: h.c, payload: { lat: 10.8, lng: 106.71 } });
+    expect(moved.json()).toMatchObject({ lat: 10.8, lng: 106.71, location_verified: true });
+    const addr = await app.inject({ method: 'PATCH', url: `/jobs/${job.id}/location`, headers: h.c, payload: { address: 'Trạm xăng gần cầu' } });
+    expect(addr.json()).toMatchObject({ lat: null, lng: null, address: 'Trạm xăng gần cầu', location_verified: false });
+    expect((await app.inject({ method: 'PATCH', url: `/jobs/${job.id}/location`, headers: h.c, payload: { lat: 10 } })).statusCode).toBe(400);
+    const other = bearer(app, await makeCustomer());
+    expect((await app.inject({ method: 'PATCH', url: `/jobs/${job.id}/location`, headers: other, payload: { address: 'x' } })).statusCode).toBe(404);
+    await post(`/jobs/${job.id}/cancel`, h.c);
+    expect((await app.inject({ method: 'PATCH', url: `/jobs/${job.id}/location`, headers: h.c, payload: { address: 'y' } })).statusCode).toBe(409);
+  });
+
+  test('/vehicles?near_job với ca chưa có toạ độ: không lỗi, distance_km null', async () => {
+    const { h, vehicle } = await setup();
+    const j = (await create(h.c, { address: 'Hẻm 12', vehicle_kind: 'car' })).json();
+    const res = await app.inject({ method: 'GET', url: `/vehicles?near_job=${j.id}`, headers: h.d });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items.find((v: { id: string }) => v.id === vehicle.id).distance_km).toBeNull();
   });
 });
 

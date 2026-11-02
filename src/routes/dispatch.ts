@@ -32,7 +32,7 @@ export async function dispatchRoutes(app: FastifyInstance) {
     const items = vehicles
       .map((v) => ({
         ...v,
-        distance_km: v.last_lat == null || v.last_lng == null ? null : haversineKm(job.lat, job.lng, v.last_lat, v.last_lng),
+        distance_km: job.lat == null || job.lng == null || v.last_lat == null || v.last_lng == null ? null : haversineKm(job.lat, job.lng, v.last_lat, v.last_lng),
       }))
       .sort((a, b) => (a.distance_km ?? Infinity) - (b.distance_km ?? Infinity));
     return { items };

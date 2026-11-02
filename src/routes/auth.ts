@@ -8,7 +8,7 @@ import { HttpError } from '../errors.js';
 
 // shortcut: OTP giả lập, mã cố định ngoài production; khi lên thật thay bằng nhà cung cấp SMS và giới hạn số lần thử.
 export const DEV_OTP = '000000';
-const phone = z.string().trim().regex(/^\+?[0-9]{9,15}$/);
+export const phone = z.string().trim().regex(/^\+?[0-9]{9,15}$/);
 const otpUnavailable = () => new HttpError(501, 'not_implemented', 'Chưa gắn dịch vụ gửi OTP');
 
 let dummyHash: Promise<string> | undefined;

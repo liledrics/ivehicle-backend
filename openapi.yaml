@@ -108,7 +108,12 @@ paths:
   /jobs:
     post:
       tags: [Jobs]
-      description: Khách tạo việc cho mình; điều phối tạo thay khách và phải gửi customer_id.
+      description: |
+        Khách tạo việc cho mình; điều phối tạo thay khách và phải gửi customer_id.
+        Cần lat+lng (cùng lúc) hoặc address; ảnh và hồ sơ xe không bắt buộc.
+        Gửi lại cùng Idempotency-Key và cùng nội dung trả lại đúng việc đã tạo (201); cùng khoá nhưng khác nội dung trả 409.
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, minLength: 1, maxLength: 100 } }
       requestBody:
         required: true
         content:
@@ -122,6 +127,7 @@ paths:
               schema: { $ref: '#/components/schemas/Job' }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
     get:
       tags: [Jobs]
       description: Khách thấy việc của mình; kỹ thuật viên thấy việc gán cho xe của mình; điều phối và quản trị thấy tất cả.
@@ -152,6 +158,47 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/JobDetail' }
         '404': { $ref: '#/components/responses/Error' }
+
+  /customers:
+    post:
+      tags: [Jobs]
+      description: Điều phối tạo khách theo số điện thoại, hoặc lấy khách đã có (khi khách không dùng được OTP). Luôn trả 200.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone]
+              properties:
+                phone: { type: string, pattern: '^\+?[0-9]{9,15}$' }
+                full_name: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        '200':
+          description: Khách
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Customer' }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+
+  /jobs/{id}/location:
+    patch:
+      tags: [Jobs]
+      description: |
+        Khách (việc của mình) hoặc điều phối cập nhật vị trí trong cùng ca. Gửi lat+lng (cùng lúc) hoặc address.
+        Chỉ address thì toạ độ cũ bị xoá và vị trí chưa xác minh. Không đổi được khi việc đã completed, towing_needed hoặc cancelled.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LocationUpdate' }
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
 
   /jobs/{id}/cancel:
     post:
@@ -672,14 +719,39 @@ components:
       properties:
         note: { type: string, maxLength: 2000 }
 
+    VehicleKind: { type: string, enum: [motorbike, car] }
+    PowerType: { type: string, enum: [petrol, diesel, electric, unknown] }
+    Symptom: { type: string, enum: [no_start, flat_tire, stalled, cannot_move, accident, unknown] }
+    Urgency: { type: string, enum: [normal, priority, immediate] }
+
+    Customer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        phone: { type: string }
+        full_name: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+
+    LocationUpdate:
+      type: object
+      properties:
+        lat: { type: number, minimum: -90, maximum: 90 }
+        lng: { type: number, minimum: -180, maximum: 180 }
+        address: { type: string, maxLength: 500 }
+
     JobCreate:
       type: object
-      required: [lat, lng, description]
+      required: [vehicle_kind]
+      description: Cần lat+lng (cùng lúc) hoặc address.
       properties:
         customer_id: { type: string, format: uuid, description: Bắt buộc khi điều phối tạo }
         lat: { type: number, minimum: -90, maximum: 90 }
         lng: { type: number, minimum: -180, maximum: 180 }
         address: { type: string, maxLength: 500 }
+        vehicle_kind: { $ref: '#/components/schemas/VehicleKind' }
+        power_type: { $ref: '#/components/schemas/PowerType' }
+        symptom: { allOf: [{ $ref: '#/components/schemas/Symptom' }], description: Mặc định unknown ("Không rõ lỗi") }
+        urgency: { allOf: [{ $ref: '#/components/schemas/Urgency' }], description: Mặc định normal }
         description: { type: string, minLength: 1, maxLength: 2000 }
         vehicle_make: { type: string, maxLength: 100 }
         vehicle_model: { type: string, maxLength: 100 }
@@ -689,12 +761,19 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
+        code: { type: string, example: RQ-0001 }
         customer_id: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/JobStatus' }
-        lat: { type: number }
-        lng: { type: number }
+        lat: { type: number, nullable: true }
+        lng: { type: number, nullable: true }
+        location_verified: { type: boolean }
         address: { type: string, nullable: true }
-        description: { type: string }
+        vehicle_kind: { allOf: [{ $ref: '#/components/schemas/VehicleKind' }], nullable: true }
+        power_type: { $ref: '#/components/schemas/PowerType' }
+        symptom: { $ref: '#/components/schemas/Symptom' }
+        urgency: { $ref: '#/components/schemas/Urgency' }
+        owner_dispatcher_id: { type: string, format: uuid, nullable: true }
+        description: { type: string, nullable: true }
         vehicle_make: { type: string, nullable: true }
         vehicle_model: { type: string, nullable: true }
         vehicle_plate: { type: string, nullable: true }

@@ -35,3 +35,9 @@ Mỗi dòng: quyết định — lý do.
 - Bus sự kiện trong tiến trình — đủ cho một instance; nhiều instance cần LISTEN/NOTIFY hoặc Redis.
 - Swagger UI ở `/docs` đọc thẳng `openapi.yaml` (chế độ static của `@fastify/swagger`); kiểm thử hợp đồng so hai chiều đường dẫn trong tệp với route đã đăng ký.
 - `db:seed` chạy lại được nhiều lần; tồn kho mẫu nhập bằng giao dịch `receive`, không ghi thẳng `stock_level`.
+- R1: `vehicle_kind` bắt buộc ở API nhưng cột cho NULL — việc cũ trước migration 0002 không có giá trị; `symptom` mặc định `unknown` ("Không rõ lỗi"), `description` tùy chọn.
+- R1: ca cần `lat`+`lng` hoặc `address` (CHECK trong DB và Zod) — khách không có GPS vẫn gửi được; chỉ có toạ độ mới `location_verified = true`.
+- R1: `PATCH /jobs/:id/location` chỉ gửi địa chỉ thì xoá toạ độ cũ — toạ độ cũ không còn đúng sau khi khách đổi chỗ; không ghi `job_event` vì không đổi trạng thái.
+- R1: `Idempotency-Key` chỉ cho `POST /jobs`, khoá theo (người gửi, khoá) — khoá trùng làm giao dịch tạo ca rollback, rồi trả lại ca đã có; cùng khoá khác nội dung trả 409.
+- R1: `owner_dispatcher_id` chỉ được gán khi điều phối tạo ca; ca do khách tạo để NULL tới giai đoạn điều đội (R2) — chưa có quy tắc chia ca trực.
+- R1: không thêm `contact_phone` — số liên hệ là `customer.phone`.

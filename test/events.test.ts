@@ -63,7 +63,7 @@ test('mỗi người chỉ nhận sự kiện mình được thấy; thông báo
     o: await listen(bearer(app, otherTech)), d: await listen(h.d), w: await listen(h.w),
   };
 
-  const job = (await post('/jobs', h.a, { lat: 10.77, lng: 106.7, description: 'Hết điện' })).json();
+  const job = (await post('/jobs', h.a, { lat: 10.77, lng: 106.7, vehicle_kind: 'car', description: 'Hết điện' })).json();
   await until(() => ev.d.length === 1 && ev.a.length === 1);
   expect(types(ev.a)).toEqual(['job.created']);
   expect(ev.d[0]!.data.id).toBe(job.id);
