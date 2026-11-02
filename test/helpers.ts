@@ -42,6 +42,17 @@ export async function makeCustomer() {
   return prisma.customer.create({ data: { phone: `+849${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}` } });
 }
 
+// arrived → assessing → báo giá sửa tại chỗ → khách duyệt → in_progress.
+export async function startService(app: FastifyInstance, jobId: string, h: { t: Record<string, string>; c: Record<string, string> }, note?: string) {
+  await app.inject({ method: 'POST', url: `/jobs/${jobId}/status`, headers: h.t, payload: { status: 'assessing', note } });
+  const q = await app.inject({
+    method: 'POST', url: `/jobs/${jobId}/quotes`, headers: h.t,
+    payload: { kind: 'service', lines: [{ label: 'Vá lốp', kind: 'labor', amount: 100000 }] },
+  });
+  await app.inject({ method: 'POST', url: `/quotes/${q.json().id}/approve`, headers: h.c });
+  return q.json();
+}
+
 export async function makeCapability(vehicle_id: string, vehicle_kind: 'motorbike' | 'car', power_type: 'petrol' | 'diesel' | 'electric' | 'unknown' = 'petrol') {
   await prisma.vehicle_capability.create({ data: { vehicle_id, vehicle_kind, power_type } });
 }

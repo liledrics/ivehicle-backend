@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events';
-import type { rescue_job } from '@prisma/client';
+import type { quote, rescue_job } from '@prisma/client';
 import type { Principal } from './auth.js';
 
 export type AppEvent =
   | { type: 'job.created' | 'job.assigned' | 'job.status_changed'; job: rescue_job }
+  | { type: 'quote.proposed'; quote: quote; customer_id: string }
   | { type: 'vehicle.location_updated'; vehicle: { id: string; last_lat: number | null; last_lng: number | null; last_seen_at: Date | null }; customer_ids: string[] }
   | { type: 'stock.low'; stock: { part_id: string; location_id: string; qty: number; reorder_point: number } };
 
@@ -25,6 +26,8 @@ export function canSee(p: Principal, e: AppEvent): boolean {
       if (p.role === 'customer') return e.job.customer_id === p.id;
       if (p.role === 'technician') return !!p.vehicle_id && e.job.assigned_vehicle_id === p.vehicle_id;
       return all;
+    case 'quote.proposed':
+      return p.role === 'customer' ? e.customer_id === p.id : all;
     case 'vehicle.location_updated':
       if (p.role === 'customer') return e.customer_ids.includes(p.id);
       if (p.role === 'technician') return p.vehicle_id === e.vehicle.id;
@@ -38,6 +41,7 @@ export function payloadOf(e: AppEvent) {
   switch (e.type) {
     case 'vehicle.location_updated': return e.vehicle;
     case 'stock.low': return e.stock;
+    case 'quote.proposed': return e.quote;
     default: return e.job;
   }
 }

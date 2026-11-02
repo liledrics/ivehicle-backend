@@ -14,6 +14,7 @@ import { stockRoutes } from './routes/stock.js';
 import { adminRoutes } from './routes/admin.js';
 import { reportRoutes } from './routes/reports.js';
 import { offerRoutes } from './routes/offers.js';
+import { quoteRoutes } from './routes/quotes.js';
 import { eventRoutes } from './routes/events.js';
 
 declare module 'fastify' {
@@ -48,6 +49,7 @@ export async function buildApp(opts: FastifyServerOptions = {}, deps: { push?: P
   await app.register(dispatchRoutes);
   await app.register(fieldRoutes);
   await app.register(offerRoutes);
+  await app.register(quoteRoutes);
   await app.register(stockRoutes);
   await app.register(adminRoutes);
   await app.register(reportRoutes);

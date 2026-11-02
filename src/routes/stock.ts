@@ -43,7 +43,7 @@ export async function stockRoutes(app: FastifyInstance) {
     const { id } = idParams.parse(req.params);
     const body = z.object({ part_id: z.uuid(), qty }).parse(req.body);
     const job = await findVisibleJob(req.principal, id);
-    if (!['arrived', 'in_progress'].includes(job.status)) throw conflict('Chỉ ghi phụ tùng khi việc đang ở hiện trường');
+    if (job.status !== 'in_progress') throw conflict('Chỉ ghi phụ tùng khi khách đã duyệt phương án và việc đang xử lý');
     const from_location_id = await vehicleLocation(job.assigned_vehicle_id!);
     const warnings = await compatibilityWarnings(body.part_id, job.vehicle_make, job.vehicle_model);
     // Không kiểm tra tồn trước: trigger trừ kho và báo lỗi khi thiếu, nên hai yêu cầu cùng lúc không thể cùng thành công.

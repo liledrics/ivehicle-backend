@@ -17,7 +17,10 @@ export const page = {
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
 };
-export const jobStatus = z.enum(['new', 'assigned', 'accepted', 'en_route', 'arrived', 'in_progress', 'completed', 'towing_needed', 'cancelled']);
+export const jobStatus = z.enum([
+  'new', 'matching', 'awaiting_dispatch_consent', 'confirming_team', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing',
+  'awaiting_service_consent', 'in_progress', 'transporting', 'completed', 'towing_needed', 'cancelled',
+]);
 
 const latlng = {
   lat: z.number().min(-90).max(90).optional(),

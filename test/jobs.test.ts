@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { prisma } from '../src/db.js';
 import { haversineKm } from '../src/routes/dispatch.js';
-import { bearer, makeCustomer, makeStaff, makeVehicle, resetDb, testApp } from './helpers.js';
+import { bearer, makeCustomer, makeStaff, makeVehicle, resetDb, startService, testApp } from './helpers.js';
 
 const app = await testApp();
 afterAll(() => app.close());
@@ -34,20 +34,21 @@ describe('luồng việc cứu hộ', () => {
       [`/jobs/${job.id}/accept`, h.t, undefined, 'accepted'],
       [`/jobs/${job.id}/status`, h.t, { status: 'en_route' }, 'en_route'],
       [`/jobs/${job.id}/status`, h.t, { status: 'arrived' }, 'arrived'],
-      [`/jobs/${job.id}/status`, h.t, { status: 'in_progress', note: 'Bắt đầu thay lốp' }, 'in_progress'],
-      [`/jobs/${job.id}/complete`, h.t, { note: 'Xong' }, 'completed'],
     ];
     for (const [url, headers, payload, status] of steps) {
       const res = await post(url, headers, payload);
       expect(res.statusCode, url).toBe(200);
       expect(res.json().status).toBe(status);
     }
+    await startService(app, job.id, h, 'Bắt đầu kiểm tra');
+    const done = await post(`/jobs/${job.id}/complete`, h.t, { note: 'Xong' });
+    expect(done.json().status).toBe('completed');
 
     const detail = (await app.inject({ method: 'GET', url: `/jobs/${job.id}`, headers: h.c })).json();
     expect(detail.events.map((e: { to_status: string }) => e.to_status))
-      .toEqual(['new', 'assigned', 'accepted', 'en_route', 'arrived', 'in_progress', 'completed']);
+      .toEqual(['new', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'completed']);
     expect(detail.events[1]).toMatchObject({ from_status: 'new', vehicle_id: vehicle.id, actor_kind: 'staff' });
-    expect(detail.events[5].note).toBe('Bắt đầu thay lốp');
+    expect(detail.events[5].note).toBe('Bắt đầu kiểm tra');
   });
 
   test('từ chối: assigned → new, bỏ gán xe, kỹ thuật viên mất quyền xem', async () => {

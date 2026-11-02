@@ -14,6 +14,7 @@ tags:
   - name: Auth
   - name: Jobs
   - name: Dispatch
+  - name: Quotes
   - name: Field
   - name: Stock
   - name: Admin
@@ -337,10 +338,77 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
 
+  /jobs/{id}/quotes:
+    get:
+      tags: [Quotes]
+      description: Các phiên bản báo giá của việc, mới nhất trước.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200':
+          description: Danh sách
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/Quote' } }
+        '404': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [Quotes]
+      description: |
+        Kỹ thuật viên gửi báo giá phương án (sửa tại chỗ: kind = service; vận chuyển: kind = transport, bắt buộc destination).
+        Từ assessing hoặc in_progress việc sang awaiting_service_consent; báo giá đang chờ duyệt (nếu có) bị thay bằng bản mới.
+        Tổng tiền do server cộng từ các dòng. Dòng kind = prior ghi khoản đã phát sinh, waived là khoản được miễn (số âm) để khách không trả trùng.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QuoteCreate' }
+      responses:
+        '201':
+          description: Báo giá
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /quotes/{id}/approve:
+    post:
+      tags: [Quotes]
+      description: |
+        Khách duyệt đúng phiên bản này; việc sang in_progress (service) hoặc transporting (transport). Điều phối ghi thay khách qua điện thoại, có audit_log.
+        Báo giá đã hết hạn, bị thay hoặc đã xử lý trả 409.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses:
+        '200': { $ref: '#/components/responses/Job' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /quotes/{id}/reject:
+    post:
+      tags: [Quotes]
+      description: Khách từ chối. Phần việc chưa duyệt không được làm; việc giữ ở awaiting_service_consent và điều phối nhận cờ dispute.
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Note' }
+      responses:
+        '200':
+          description: Báo giá đã từ chối
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Quote' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
   /jobs/{id}/cancel:
     post:
       tags: [Jobs]
-      description: Khách (việc của mình) hoặc điều phối. Chỉ huỷ được khi đang new, assigned hoặc accepted.
+      description: Khách (việc của mình) hoặc điều phối. Huỷ được trước khi xe cứu hộ lên đường, và khi đang kiểm tra hoặc chờ duyệt phương án; không huỷ được khi đang en_route trở đi trừ hai trạng thái đó.
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         content:
@@ -439,7 +507,9 @@ paths:
   /jobs/{id}/status:
     post:
       tags: [Field]
-      description: Cập nhật trạng thái trên đường và tại hiện trường.
+      description: |
+        Cập nhật trạng thái trên đường và tại hiện trường. arrived → assessing để bắt đầu kiểm tra xe.
+        in_progress và transporting chỉ vào được bằng cách khách duyệt báo giá (POST /quotes/{id}/approve).
       parameters: [{ $ref: '#/components/parameters/Id' }]
       requestBody:
         required: true
@@ -449,7 +519,7 @@ paths:
               type: object
               required: [status]
               properties:
-                status: { type: string, enum: [en_route, arrived, in_progress, towing_needed] }
+                status: { type: string, enum: [en_route, arrived, assessing, towing_needed] }
                 note: { type: string, maxLength: 2000 }
       responses:
         '200': { $ref: '#/components/responses/Job' }
@@ -841,7 +911,7 @@ components:
     StaffRole: { type: string, enum: [dispatcher, technician, warehouse, admin] }
     JobStatus:
       type: string
-      enum: [new, matching, awaiting_dispatch_consent, confirming_team, assigned, accepted, en_route, arrived, in_progress, completed, towing_needed, cancelled]
+      enum: [new, matching, awaiting_dispatch_consent, confirming_team, assigned, accepted, en_route, arrived, assessing, awaiting_service_consent, in_progress, transporting, completed, towing_needed, cancelled]
 
     Principal:
       type: object
@@ -860,6 +930,41 @@ components:
     PowerType: { type: string, enum: [petrol, diesel, electric, unknown] }
     Symptom: { type: string, enum: [no_start, flat_tire, stalled, cannot_move, accident, unknown] }
     Urgency: { type: string, enum: [normal, priority, immediate] }
+
+    QuoteLine:
+      type: object
+      required: [label, kind, amount]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 200 }
+        kind: { type: string, enum: [labor, part, transport, surcharge, tax, prior, waived] }
+        amount: { type: integer, description: Đồng. waived là số âm hoặc 0; các loại khác không âm }
+        part_id: { type: string, format: uuid, nullable: true }
+
+    QuoteCreate:
+      type: object
+      required: [kind, lines]
+      properties:
+        kind: { type: string, enum: [service, transport] }
+        destination: { type: string, maxLength: 500, description: Bắt buộc khi kind = transport }
+        note: { type: string, maxLength: 2000 }
+        lines: { type: array, minItems: 1, maxItems: 50, items: { $ref: '#/components/schemas/QuoteLine' } }
+
+    Quote:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        version: { type: integer }
+        kind: { type: string, enum: [service, transport] }
+        status: { type: string, enum: [proposed, approved, rejected, superseded] }
+        destination: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        total_amount: { type: integer }
+        valid_until: { type: string, format: date-time }
+        lines: { type: array, items: { $ref: '#/components/schemas/QuoteLine' } }
+        decided_at: { type: string, format: date-time, nullable: true }
+        decision_channel: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
 
     OfferStatus: { type: string, enum: [proposed, accepted_by_customer, team_confirmed, expired, declined, superseded] }
 
@@ -889,7 +994,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         job_id: { type: string, format: uuid }
-        kind: { type: string, enum: [no_team, late, immediate] }
+        kind: { type: string, enum: [no_team, late, immediate, dispute] }
         owner_staff_id: { type: string, format: uuid, nullable: true }
         opened_at: { type: string, format: date-time }
         closed_at: { type: string, format: date-time, nullable: true }

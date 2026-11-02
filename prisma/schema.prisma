@@ -65,6 +65,7 @@ model part {
   unit                  String                  @default("cái")
   reorder_point         Int                     @default(0)
   part_compatibility    part_compatibility[]
+  quote_line            quote_line[]
   replenishment_request replenishment_request[]
   stock_level           stock_level[]
   stock_movement        stock_movement[]
@@ -128,6 +129,7 @@ model rescue_job {
   job_event           job_event[]
   job_flag            job_flag[]
   job_photo           job_photo[]
+  quote               quote[]
   rescue_vehicle      rescue_vehicle?   @relation(fields: [assigned_vehicle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   customer            customer          @relation(fields: [customer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   staff               staff?            @relation(fields: [owner_dispatcher_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -169,6 +171,7 @@ model staff {
   password_hash                                                   String?
   dispatch_offer                                                  dispatch_offer[]
   job_flag                                                        job_flag[]
+  quote                                                           quote[]
   replenishment_request_replenishment_request_decided_byTostaff   replenishment_request[] @relation("replenishment_request_decided_byTostaff")
   replenishment_request_replenishment_request_requested_byTostaff replenishment_request[] @relation("replenishment_request_requested_byTostaff")
   rescue_job                                                      rescue_job[]
@@ -278,6 +281,45 @@ model vehicle_capability {
   @@id([vehicle_id, vehicle_kind, power_type])
 }
 
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model quote {
+  id               String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  job_id           String       @db.Uuid
+  version          Int
+  kind             quote_kind
+  status           quote_status @default(proposed)
+  destination      String?
+  note             String?
+  total_amount     Int
+  valid_until      DateTime     @db.Timestamptz(6)
+  created_by       String       @db.Uuid
+  decided_at       DateTime?    @db.Timestamptz(6)
+  decided_by_kind  actor_kind?
+  decided_by_id    String?      @db.Uuid
+  decision_channel String?
+  reject_note      String?
+  created_at       DateTime     @default(now()) @db.Timestamptz(6)
+  staff            staff        @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  rescue_job       rescue_job   @relation(fields: [job_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quote_line       quote_line[]
+
+  @@unique([job_id, version], map: "quote_job_version")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model quote_line {
+  id       Int             @id @default(autoincrement())
+  quote_id String          @db.Uuid
+  label    String
+  kind     quote_line_kind
+  amount   Int
+  part_id  String?         @db.Uuid
+  part     part?           @relation(fields: [part_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  quote    quote           @relation(fields: [quote_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([quote_id, id], map: "quote_line_quote")
+}
+
 enum actor_kind {
   customer
   staff
@@ -297,6 +339,9 @@ enum job_status {
   matching
   awaiting_dispatch_consent
   confirming_team
+  assessing
+  awaiting_service_consent
+  transporting
 }
 
 enum location_kind {
@@ -355,6 +400,7 @@ enum flag_kind {
   no_team
   late
   immediate
+  dispute
 }
 
 enum offer_status {
@@ -363,5 +409,27 @@ enum offer_status {
   team_confirmed
   expired
   declined
+  superseded
+}
+
+enum quote_kind {
+  service
+  transport
+}
+
+enum quote_line_kind {
+  labor
+  part
+  transport
+  surcharge
+  tax
+  prior
+  waived
+}
+
+enum quote_status {
+  proposed
+  approved
+  rejected
   superseded
 }

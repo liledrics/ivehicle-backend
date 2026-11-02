@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, test } from 'vitest';
 import { prisma } from '../src/db.js';
 import type { PushProvider, Recipient } from '../src/push.js';
-import { bearer, makeCustomer, makeStaff, makeVehicle, resetDb, testApp } from './helpers.js';
+import { bearer, makeCustomer, makeStaff, makeVehicle, resetDb, startService, testApp } from './helpers.js';
 
 const pushed: { to: Recipient; title: string }[] = [];
 const push: PushProvider = { send: async (to, msg) => { pushed.push({ to, title: msg.title }); } };
@@ -82,6 +82,7 @@ test('mỗi người chỉ nhận sự kiện mình được thấy; thông báo
   await prisma.stock_movement.create({ data: { type: 'receive', part_id: part.id, to_location_id: vehicle.location_id, qty: 2 } });
   await post(`/jobs/${job.id}/status`, h.t, { status: 'en_route' });
   await post(`/jobs/${job.id}/status`, h.t, { status: 'arrived' });
+  await startService(app, job.id, { t: h.t, c: h.a });
   await post(`/jobs/${job.id}/parts`, h.t, { part_id: part.id, qty: 1 });
   await until(() => ev.w.length === 1);
   expect(ev.w[0]).toMatchObject({ type: 'stock.low', data: { part_id: part.id, qty: 1, reorder_point: 1 } });
@@ -90,10 +91,13 @@ test('mỗi người chỉ nhận sự kiện mình được thấy; thông báo
   expect(ev.o).toEqual([]);
   expect(types(ev.w)).toEqual(['stock.low']);
   expect(types(ev.d)).not.toContain('stock.low');
-  expect(types(ev.t)).toEqual(['job.assigned', 'job.status_changed', 'vehicle.location_updated', 'job.status_changed', 'job.status_changed']);
+  expect(types(ev.t)).toEqual(['job.assigned', 'job.status_changed', 'vehicle.location_updated', ...Array(5).fill('job.status_changed')]);
 
   expect(pushed).toContainEqual({ to: { kind: 'staff', id: tech.id }, title: 'Việc mới được gán' });
   expect(pushed.filter((p) => p.to.id === a.id).map((p) => p.title))
-    .toEqual(['Kỹ thuật viên đã nhận việc', 'Xe cứu hộ đang tới', 'Xe cứu hộ đã tới nơi']);
+    .toEqual([
+      'Kỹ thuật viên đã nhận việc', 'Xe cứu hộ đang tới', 'Xe cứu hộ đã tới nơi', 'Đang kiểm tra xe',
+      'Chờ bạn duyệt phương án', 'Có báo giá mới', 'Đang xử lý',
+    ]);
   expect(pushed.some((p) => p.to.id === b.id || p.to.id === otherTech.id)).toBe(false);
 });

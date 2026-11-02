@@ -27,7 +27,7 @@ export async function fieldRoutes(app: FastifyInstance) {
   app.post('/jobs/:id/status', tech, async (req) => {
     const { id } = idParams.parse(req.params);
     const body = z.object({
-      status: z.enum(['en_route', 'arrived', 'in_progress', 'towing_needed']),
+      status: z.enum(['en_route', 'arrived', 'assessing', 'towing_needed']),
       note: z.string().max(2000).optional(),
     }).parse(req.body);
     return (await changeStatus(req.principal, id, body.status, { note: body.note })).job;
@@ -49,7 +49,7 @@ export async function fieldRoutes(app: FastifyInstance) {
     });
     // Khách có việc đang được xe này phục vụ cũng nhận vị trí xe.
     const active = await prisma.rescue_job.findMany({
-      where: { assigned_vehicle_id: id, status: { in: ['accepted', 'en_route', 'arrived', 'in_progress'] } },
+      where: { assigned_vehicle_id: id, status: { in: ['accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'transporting'] } },
       select: { customer_id: true },
     });
     const { last_lat, last_lng, last_seen_at } = vehicle;
