@@ -1,26 +1,26 @@
 import { useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Text, TextInput, View } from 'react-native';
 import { ApiError, api } from '../api';
-import type { Principal } from '../types';
+import type { User } from '../types';
 import { c, t } from '../theme';
 import { Button, ErrorText, Field, Screen, haptic } from '../ui';
 
-export function Login({ onLogin }: { onLogin: (token: string, p: Principal) => void }) {
-  // Chỉ để phát triển: EXPO_PUBLIC_DEV_EMAIL / EXPO_PUBLIC_DEV_PASSWORD điền sẵn form (bàn phím giả lập khó gõ ký tự đặc biệt).
+export function Login({ onLogin }: { onLogin: (token: string, u: User) => void }) {
+  // Chỉ để phát triển: EXPO_PUBLIC_DEV_EMAIL / EXPO_PUBLIC_DEV_CODE điền sẵn form.
   const [email, setEmail] = useState(process.env.EXPO_PUBLIC_DEV_EMAIL ?? '');
-  const [password, setPassword] = useState(process.env.EXPO_PUBLIC_DEV_PASSWORD ?? '');
+  const [code, setCode] = useState(process.env.EXPO_PUBLIC_DEV_CODE ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const codeRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   async function submit() {
-    if (!email || !password || busy) return;
+    if (!email || !code || busy) return;
     setBusy(true); setError(null);
     try {
-      const r = await api.login(email.trim(), password);
-      if (r.principal.role !== 'technician') throw new ApiError(403, 'forbidden', 'Tài khoản này không phải kỹ thuật viên');
+      const r = await api.login(email, code);
+      if (r.user.role !== 'technician') throw new ApiError(403, 'Tài khoản này không phải kỹ thuật viên');
       haptic.success();
-      onLogin(r.token, r.principal);
+      onLogin(r.token, r.user);
     } catch (e) {
       haptic.error();
       setError(e instanceof ApiError ? e.message : 'Không đăng nhập được');
@@ -37,14 +37,17 @@ export function Login({ onLogin }: { onLogin: (token: string, p: Principal) => v
         <Field
           label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoCorrect={false}
           keyboardType="email-address" textContentType="emailAddress" autoComplete="email" returnKeyType="next"
-          onSubmitEditing={() => passwordRef.current?.focus()}
+          onSubmitEditing={() => codeRef.current?.focus()}
         />
         <Field
-          label="Mật khẩu" inputRef={passwordRef} value={password} onChangeText={setPassword} secureTextEntry textContentType="password"
-          autoComplete="password" returnKeyType="go" onSubmitEditing={submit}
+          label="Mã đăng nhập một lần" inputRef={codeRef} value={code} onChangeText={setCode} autoCapitalize="characters" autoCorrect={false}
+          textContentType="oneTimeCode" returnKeyType="go" onSubmitEditing={submit}
         />
+        <Text style={[t.footnote, { color: c.secondary, marginBottom: 14, marginLeft: 4 }]}>
+          Mã do quản trị viên gara cấp, dùng được một lần trong 24 giờ. Nhập sai 5 lần thì mã bị huỷ.
+        </Text>
         <ErrorText text={error} />
-        <Button label="Đăng nhập" onPress={submit} busy={busy} disabled={!email || !password} />
+        <Button label="Đăng nhập" onPress={submit} busy={busy} disabled={!email || !code} />
       </Screen>
     </KeyboardAvoidingView>
   );
