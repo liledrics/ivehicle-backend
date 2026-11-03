@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ACTIVE_STATUSES, actionsFor } from '../src/actions';
+import { ACTIVE_STATUSES, SHARE_LOCATION_STATUSES, actionsFor } from '../src/actions';
 import { startingLines, sign, totalOf, validateQuote } from '../src/quote';
 import { STATUS_LABEL } from '../src/labels';
 import type { JobStatus, Quote } from '../src/types';
@@ -35,6 +35,13 @@ describe('hành động theo trạng thái', () => {
     for (const s of Object.keys(STATUS_LABEL)) expect(STATUS_LABEL[s as JobStatus]).toBeTruthy();
     for (const s of ACTIVE_STATUSES) expect(Object.keys(STATUS_LABEL)).toContain(s);
   });
+});
+
+test('chỉ gửi vị trí xe sau khi đã nhận ca, không gửi lúc mới được mời', () => {
+  expect(SHARE_LOCATION_STATUSES.has('confirming_team')).toBe(false);
+  expect(SHARE_LOCATION_STATUSES.has('assigned')).toBe(false);
+  for (const s of ['accepted', 'en_route', 'arrived', 'assessing', 'in_progress', 'transporting']) expect(SHARE_LOCATION_STATUSES.has(s)).toBe(true);
+  for (const s of SHARE_LOCATION_STATUSES) expect(ACTIVE_STATUSES.has(s)).toBe(true);
 });
 
 describe('báo giá', () => {

@@ -5,8 +5,9 @@ import type { Principal } from '../types';
 import { Button, ErrorText, Field, s } from '../ui';
 
 export function Login({ onLogin }: { onLogin: (token: string, p: Principal) => void }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  // Chỉ để phát triển: EXPO_PUBLIC_DEV_EMAIL / EXPO_PUBLIC_DEV_PASSWORD điền sẵn form (bàn phím giả lập khó gõ ký tự đặc biệt).
+  const [email, setEmail] = useState(process.env.EXPO_PUBLIC_DEV_EMAIL ?? '');
+  const [password, setPassword] = useState(process.env.EXPO_PUBLIC_DEV_PASSWORD ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

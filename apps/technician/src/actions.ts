@@ -33,7 +33,10 @@ export function actionsFor(job: Pick<Job, 'status' | 'payment_status' | 'amount_
   }
 }
 
-// Ca đang làm (xe bận): app gửi vị trí xe cho khách trong các trạng thái này.
+// Ca đang làm (xe bận): trùng danh sách trạng thái giữ xe của backend (chỉ mục rescue_job_one_active_per_vehicle).
 export const ACTIVE_STATUSES = new Set([
   'confirming_team', 'assigned', 'accepted', 'en_route', 'arrived', 'assessing', 'awaiting_service_consent', 'in_progress', 'transporting',
 ]);
+
+// App chỉ hỏi quyền vị trí và gửi vị trí xe sau khi kỹ thuật viên đã nhận ca, không phải lúc mới nhận lời mời.
+export const SHARE_LOCATION_STATUSES = new Set([...ACTIVE_STATUSES].filter((s) => s !== 'confirming_team' && s !== 'assigned'));

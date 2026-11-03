@@ -36,7 +36,7 @@ export function QuoteForm({ job, quotes, submit, onCancel }: { job: JobDetail; q
   const [error, setError] = useState<string | null>(null);
 
   const parsed: QuoteLine[] = lines.map((l) => ({ label: l.label, kind: l.kind, amount: sign(l.kind, Number(l.amount || 0)) }));
-  const set = (i: number, patch: Partial<(typeof lines)[number]>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const set = (i: number, patch: Partial<(typeof lines)[number]>) => { setError(null); setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l))); };
   const revising = quotes.some((q) => q.status === 'approved' || q.status === 'proposed');
 
   async function send() {

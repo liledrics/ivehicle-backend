@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import { Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, api } from '../api';
-import { ACTIVE_STATUSES, actionsFor, type ActionId } from '../actions';
+import { ACTIVE_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, type ActionId } from '../actions';
 import { STATUS_LABEL, SYMPTOM_LABEL, vnd } from '../labels';
 import { usePoll } from '../usePoll';
 import { Button, Card, ErrorText, Pill, s } from '../ui';
@@ -24,10 +24,11 @@ export function JobDetailScreen({ id, vehicleId, onBack }: { id: string; vehicle
 
   const job = data?.job;
   const active = !!job && ACTIVE_STATUSES.has(job.status);
+  const sharing = !!job && SHARE_LOCATION_STATUSES.has(job.status);
 
   // Gửi vị trí xe cho khách khi ca đang làm; không có quyền vị trí thì báo, không chặn thao tác khác.
   useEffect(() => {
-    if (!active || !vehicleId) return;
+    if (!sharing || !vehicleId) return;
     let stop = false;
     const send = async () => {
       try {
@@ -40,7 +41,7 @@ export function JobDetailScreen({ id, vehicleId, onBack }: { id: string; vehicle
     void send();
     const t = setInterval(() => { void send(); }, 15000);
     return () => { stop = true; clearInterval(t); };
-  }, [active, vehicleId]);
+  }, [sharing, vehicleId]);
 
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
@@ -95,10 +96,13 @@ export function JobDetailScreen({ id, vehicleId, onBack }: { id: string; vehicle
                 <Text style={s.mute}>{[job.vehicle_make, job.vehicle_model, job.vehicle_plate].filter(Boolean).join(' · ') || (job.vehicle_kind === 'car' ? 'Ô tô' : 'Xe máy')}</Text>
                 <Text style={s.mute}>{job.address ?? (where ? `${where}` : 'Chưa có vị trí, hỏi điều phối')}</Text>
                 {where ? (
+                  <>
+                  <View style={{ height: 10 }} />
                   <Button label="Mở bản đồ dẫn đường" tone="secondary" onPress={() => {
                     const q = encodeURIComponent(String(where));
                     void Linking.openURL(Platform.OS === 'ios' ? `maps://?q=${q}` : `geo:0,0?q=${q}`);
                   }} />
+                  </>
                 ) : null}
               </Card>
 
