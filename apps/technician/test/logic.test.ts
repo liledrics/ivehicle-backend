@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { ACTIVE_STATUSES, SHARE_LOCATION_STATUSES, actionsFor } from '../src/actions';
 import { startingLines, sign, totalOf, validateQuote } from '../src/quote';
-import { STATUS_LABEL } from '../src/labels';
+import { HINT, STATUS_LABEL, mmss } from '../src/labels';
 import type { JobStatus, Quote } from '../src/types';
 
 const job = (status: JobStatus, extra = {}) => ({ status, payment_status: 'not_due' as const, amount_due: null, amount_paid: 0, ...extra });
@@ -42,6 +42,18 @@ test('chỉ gửi vị trí xe sau khi đã nhận ca, không gửi lúc mới �
   expect(SHARE_LOCATION_STATUSES.has('assigned')).toBe(false);
   for (const s of ['accepted', 'en_route', 'arrived', 'assessing', 'in_progress', 'transporting']) expect(SHARE_LOCATION_STATUSES.has(s)).toBe(true);
   for (const s of SHARE_LOCATION_STATUSES) expect(ACTIVE_STATUSES.has(s)).toBe(true);
+});
+
+test('mỗi bước có việc kỹ thuật viên làm đều có một câu chỉ dẫn', () => {
+  for (const s of ACTIVE_STATUSES) expect(HINT[s as JobStatus], s).toBeTruthy();
+  expect(HINT.awaiting_acceptance).toBeTruthy();
+  expect(HINT.completed).toBeUndefined();
+});
+
+test('đồng hồ đếm ngược dạng phút:giây', () => {
+  expect(mmss(0)).toBe('0:00');
+  expect(mmss(9)).toBe('0:09');
+  expect(mmss(581)).toBe('9:41');
 });
 
 describe('báo giá', () => {

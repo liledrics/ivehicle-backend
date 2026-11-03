@@ -1,13 +1,14 @@
 import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { api, setOnUnauthorized, setToken } from './src/api';
 import { Jobs } from './src/screens/Jobs';
 import { JobDetailScreen } from './src/screens/JobDetail';
 import { Login } from './src/screens/Login';
 import { clearToken, loadToken, saveToken } from './src/storage';
 import type { Principal } from './src/types';
-import { s } from './src/ui';
+import { c } from './src/theme';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -31,10 +32,10 @@ export default function App() {
     })();
   }, [logout]);
 
-  if (!ready) return <View style={s.screen}><Text style={s.mute}>Đang mở…</Text></View>;
+  if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   return (
-    <>
-      <StatusBar style="dark" />
+    <SafeAreaProvider>
+      <StatusBar style="auto" />
       {!me ? (
         <Login onLogin={(token, p) => { setToken(token); void saveToken(token); setMe(p); }} />
       ) : openId ? (
@@ -42,6 +43,6 @@ export default function App() {
       ) : (
         <Jobs onOpen={setOpenId} onLogout={logout} />
       )}
-    </>
+    </SafeAreaProvider>
   );
 }
