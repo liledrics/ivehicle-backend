@@ -1,4 +1,4 @@
-import { Platform, PlatformColor, type ColorValue, type TextStyle } from 'react-native';
+import { DynamicColorIOS, Platform, PlatformColor, type ColorValue, type TextStyle } from 'react-native';
 
 // Màu ngữ nghĩa của hệ thống: tự đổi theo Dark Mode và Tăng độ tương phản. Ngoài iOS dùng bản sáng cố định.
 const ios = Platform.OS === 'ios';
@@ -12,7 +12,9 @@ export const c = {
   surface: sys('secondarySystemGroupedBackground', '#ffffff'),
   field: sys('tertiarySystemFill', '#e9e9ed'),
   separator: sys('separator', '#c6c6c8'),
-  tint: sys('systemBlue', '#007aff'),
+  // Màu thương hiệu iVehicle (cùng bảng màu app khách): xanh #1D4ED8 làm nền nút (chữ trắng 6.7:1), #60A5FA khi nền tối.
+  tint: ios ? DynamicColorIOS({ light: '#1D4ED8', dark: '#60A5FA' }) : '#1D4ED8',
+  tintFill: '#1D4ED8',
   red: sys('systemRed', '#ff3b30'),
   green: sys('systemGreen', '#34c759'),
   orange: sys('systemOrange', '#ff9500'),

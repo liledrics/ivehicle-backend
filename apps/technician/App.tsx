@@ -1,14 +1,16 @@
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { api, setOnUnauthorized, setToken } from './src/api';
 import { Jobs } from './src/screens/Jobs';
 import { JobDetailScreen } from './src/screens/JobDetail';
 import { Login } from './src/screens/Login';
 import { clearToken, loadToken, saveToken } from './src/storage';
 import type { User } from './src/types';
-import { c } from './src/theme';
+import { c, t } from './src/theme';
+import { configProblem } from './src/config';
+import { ErrorBoundary } from './src/ErrorBoundary';
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -32,8 +34,18 @@ export default function App() {
     })();
   }, [logout]);
 
+  const problem = configProblem();
+  if (problem) {
+    return (
+      <View style={{ flex: 1, backgroundColor: c.bg as string, padding: 24, justifyContent: 'center', gap: 8 }}>
+        <Text accessibilityRole="header" style={[t.title, { color: c.label }]}>Chưa kết nối được máy chủ</Text>
+        <Text style={[t.body, { color: c.secondary }]}>{problem} Liên hệ quản trị viên gara để cài bản đúng.</Text>
+      </View>
+    );
+  }
   if (!ready) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
   return (
+    <ErrorBoundary>
     <SafeAreaProvider>
       <StatusBar style="auto" />
       {!me ? (
@@ -44,5 +56,6 @@ export default function App() {
         <Jobs onOpen={setOpenId} onLogout={logout} />
       )}
     </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }

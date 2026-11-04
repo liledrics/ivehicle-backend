@@ -1,8 +1,8 @@
 import type { Job, StockItem, User, Van } from './types';
 
-// App nối thẳng vào backend iVehicle đang chạy sẵn (cổng 8080 trên máy dev). Máy thật không gọi được localhost của máy dev:
-// đặt EXPO_PUBLIC_API_URL=http://<IP máy dev>:8080 (hoặc địa chỉ server khi đã triển khai).
-export const BASE = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
+import { BASE, configProblem } from './config';
+
+export { BASE };
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -15,6 +15,9 @@ export const setOnUnauthorized = (fn: () => void) => { onUnauthorized = fn; };
 export const authHeaders = (): Record<string, string> => (token ? { authorization: `Bearer ${token}` } : {});
 
 async function request<T>(method: string, path: string, body?: unknown, raw?: { body: Blob; contentType: string }): Promise<T> {
+  // Không gửi thông tin đăng nhập qua HTTP thường ở bản phát hành.
+  const problem = configProblem();
+  if (problem) throw new ApiError(0, problem);
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, {

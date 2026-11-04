@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+# Sinh bởi `expo prebuild`; không commit
+/ios/
+/android/

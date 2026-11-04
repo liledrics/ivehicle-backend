@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+
+// Môi trường Node: không có module native của Expo và biến __DEV__ của React Native.
+vi.hoisted(() => { (globalThis as { __DEV__?: boolean }).__DEV__ = true; });
+vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } } }));
+
 import { ACTIVE_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, validateQuantity } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
+import { baseProblem } from '../src/config';
 import { HINT, PROBLEM_LABEL, STATUS_LABEL } from '../src/labels';
 import type { JobStatus, Problem } from '../src/types';
 
@@ -103,5 +109,21 @@ describe('API client', () => {
     setToken('tk');
     expect(authHeaders()).toEqual({ authorization: 'Bearer tk' });
     expect(photoSource('J1', 'P9')).toMatchObject({ uri: expect.stringMatching(/\/rescue\/requests\/J1\/photos\/P9$/), headers: { authorization: 'Bearer tk' } });
+  });
+});
+
+describe('địa chỉ máy chủ', () => {
+  test('bản phát hành chỉ nhận HTTPS', () => {
+    expect(baseProblem('https://api.ivehicle.vn', false)).toBeNull();
+    expect(baseProblem('http://api.ivehicle.vn', false)).toMatch(/HTTPS/);
+    expect(baseProblem('http://localhost:8080', false)).toMatch(/localhost/);
+    expect(baseProblem('http://192.168.1.5:8080', false)).toMatch(/HTTPS/);
+    expect(baseProblem('https://REPLACE-WITH-PRODUCTION-API', false)).toMatch(/Chưa cấu hình/);
+    expect(baseProblem('', false)).toMatch(/HTTPS/);
+  });
+  test('khi phát triển cho phép http (Simulator, mạng LAN)', () => {
+    expect(baseProblem('http://localhost:8080', true)).toBeNull();
+    expect(baseProblem('http://192.168.1.5:8080', true)).toBeNull();
+    expect(baseProblem('ftp://x', true)).toMatch(/HTTPS/);
   });
 });

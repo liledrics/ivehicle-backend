@@ -63,7 +63,7 @@ export function Button({ label, onPress, tone = 'primary', busy, disabled, style
       accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       disabled={busy || disabled}
       onPress={() => { haptic.select(); onPress(); }}
-      style={({ pressed }) => [s.btn, { backgroundColor: filled ? c.tint : c.field, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style]}
+      style={({ pressed }) => [s.btn, { backgroundColor: filled ? c.tintFill : c.field, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 }, style]}
     >
       {busy ? <ActivityIndicator color={fg as string} /> : <Text maxFontSizeMultiplier={1.4} style={[t.headline, { color: fg, textAlign: 'center' }]}>{label}</Text>}
     </Pressable>

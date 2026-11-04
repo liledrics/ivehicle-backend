@@ -7,8 +7,8 @@ import { Button, ErrorText, Field, Screen, haptic } from '../ui';
 
 export function Login({ onLogin }: { onLogin: (token: string, u: User) => void }) {
   // Chỉ để phát triển: EXPO_PUBLIC_DEV_EMAIL / EXPO_PUBLIC_DEV_CODE điền sẵn form.
-  const [email, setEmail] = useState(process.env.EXPO_PUBLIC_DEV_EMAIL ?? '');
-  const [code, setCode] = useState(process.env.EXPO_PUBLIC_DEV_CODE ?? '');
+  const [email, setEmail] = useState(__DEV__ ? process.env.EXPO_PUBLIC_DEV_EMAIL ?? '' : '');
+  const [code, setCode] = useState(__DEV__ ? process.env.EXPO_PUBLIC_DEV_CODE ?? '' : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const codeRef = useRef<React.ComponentRef<typeof TextInput>>(null);

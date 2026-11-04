@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Alert, RefreshControl, Text, View } from 'react-native';
+import { Alert, Linking, RefreshControl, Text, View } from 'react-native';
 import { api } from '../api';
 import { ACTIVE_STATUSES } from '../actions';
 import { PROBLEM_LABEL, STATUS_LABEL } from '../labels';
 import { usePoll } from '../usePoll';
 import { c, t } from '../theme';
 import type { Job } from '../types';
+import { appVersion, privacyUrl, serverHost } from '../config';
 import { ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Spinner } from '../ui';
 
 const where = (j: Job) => (j.latitude != null && j.longitude != null ? `${j.latitude.toFixed(4)}, ${j.longitude.toFixed(4)}` : 'Chưa có vị trí');
@@ -52,6 +53,11 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
           {done.length ? <Section title="Đã kết thúc">{done.map(item)}</Section> : null}
         </>
       )}
+      <Section title="Thông tin" footer="Vị trí xe chỉ được gửi khi bạn đang làm ca (trên đường hoặc đã tới nơi) và app đang mở.">
+        <Row label="Phiên bản" value={appVersion} />
+        <Row label="Máy chủ" value={serverHost} />
+        {privacyUrl ? <Row onPress={() => { void Linking.openURL(privacyUrl!); }} chevron><Text style={[t.body, { color: c.tint }]}>Chính sách quyền riêng tư</Text></Row> : null}
+      </Section>
     </Screen>
   );
 }
