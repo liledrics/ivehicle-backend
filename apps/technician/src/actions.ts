@@ -58,3 +58,9 @@ export function validateQuantity(raw: string, max: number, what = 'Trên xe ch�
 
 // Số tiền VND nhập tay: chỉ chữ số, bỏ dấu chấm phân cách.
 export const parseVnd = (raw: string) => { const digits = raw.replace(/[.\s,đ]/g, ''); return /^[0-9]+$/.test(digits) ? Number(digits) : NaN; };
+
+/** Giống máy chủ (PATCH /me): 0 hoặc +84, rồi 9–10 chữ số. Bỏ dấu cách, chấm, gạch; null nếu không hợp lệ. */
+export function normalizePhone(input: string): string | null {
+  const digits = input.replace(/[\s.\-()]/g, '');
+  return /^(0|\+84)[0-9]{9,10}$/.test(digits) ? digits : null;
+}

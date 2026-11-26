@@ -17,6 +17,8 @@ export type Job = {
   latitude: number | null; longitude: number | null; branch: { id: string; name: string } | null;
   vehicle: { plateNumber: string; manufacturer: string; model: string };
   technician: { id: string; displayName: string } | null;
+  // Số của khách: máy chủ chỉ gửi khi ca đang chạy (từ lúc được giao tới lúc khách nghiệm thu).
+  customer?: { displayName: string; phone: string | null };
   parts: UsedPart[]; partsTotalVnd: number; photos: { id: string; stage: PhotoStage; createdAt: string }[];
   diagnosis: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean | null; resolution: Resolution } | null;
   quotes: Quote[]; currentQuote: Quote | null;
@@ -24,7 +26,7 @@ export type Job = {
   createdAt: string; updatedAt: string; events: { status: JobStatus; note: string; occurredAt: string }[];
 };
 
-export type User = { id: string; email: string | null; displayName: string; role: string };
+export type User = { id: string; email: string | null; displayName: string; role: string; phone?: string };
 export type Van = { id: string; name: string; plateNumber: string; technicianId: string | null; latitude: number | null; longitude: number | null };
 export type Part = { id: string; sku: string; name: string; unitPriceVnd: number };
 export type StockItem = { part: Part; location: string; onHand: number };

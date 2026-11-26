@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { parseVnd, validateQuantity } from '../actions';
+import { normalizePhone, parseVnd, validateQuantity } from '../actions';
 import { ARRIVAL_RADIUS_M, formatDistance } from '../geo';
 import { CATEGORY_LABEL, LINE_LABEL, RESOLUTION_LABEL, vnd } from '../labels';
 import { c, t } from '../theme';
@@ -231,6 +231,21 @@ export function ReturnPartForm({ used, onSubmit }: { used: UsedPart[]; onSubmit:
           <Button label="Hoàn về xe" busy={busy} disabled={!!problem} onPress={send} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+// Số của kỹ thuật viên: khách thấy để gọi, chỉ trong lúc ca đang chạy. Để trống là xoá.
+export function PhoneForm({ current, onSubmit }: { current: string; onSubmit: (phone: string) => Promise<void> }) {
+  const [phone, setPhone] = useState(current);
+  const normalized = normalizePhone(phone);
+  const { busy, error, send } = useSend(() => onSubmit(normalized ?? ''));
+  return (
+    <View>
+      <Field label="Số điện thoại" value={phone} onChangeText={setPhone} keyboardType="phone-pad" textContentType="telephoneNumber" autoComplete="tel" />
+      {hint(phone.trim() && !normalized ? 'Số bắt đầu bằng 0 hoặc +84, 10–11 chữ số.' : 'Khách được giao cho bạn thấy số này để gọi, chỉ trong lúc xử lý ca.')}
+      <ErrorText text={error} />
+      <Button label="Lưu" busy={busy} disabled={!!phone.trim() && !normalized} onPress={send} />
     </View>
   );
 }

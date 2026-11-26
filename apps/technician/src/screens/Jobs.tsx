@@ -10,13 +10,17 @@ import { usePoll } from '../usePoll';
 import { c, t } from '../theme';
 import type { Job } from '../types';
 import { appVersion, privacyUrl, serverHost } from '../config';
-import { Button, ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Spinner } from '../ui';
+import { Button, ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Sheet, Spinner } from '../ui';
+import { PhoneForm } from './Forms';
 
 const where = (j: Job) => (j.latitude != null && j.longitude != null ? `${j.latitude.toFixed(4)}, ${j.longitude.toFixed(4)}` : 'Chưa có vị trí');
 
 export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const { data, error, refresh } = usePoll(async () => { await flushPending(); return { jobs: await api.jobs(), van: await api.myVan().catch(() => null) }; }, []);
   const [pulling, setPulling] = useState(false);
+  const [phone, setPhone] = useState<string | null>(null); // null: chưa tải
+  const [editingPhone, setEditingPhone] = useState(false);
+  useEffect(() => { api.me().then((u) => setPhone(u.phone ?? '')).catch(() => {}); }, []);
   const jobs = [...(data?.jobs ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = jobs.filter(needsMe);
   const done = jobs.filter((j) => !needsMe(j));
@@ -63,10 +67,16 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
         <Row><Button label="Gửi SOS" tone="destructive" onPress={sendSos} style={{ flex: 1 }} /></Row>
       </Section>
       <Section title="Thông tin" footer="Vị trí xe chỉ được gửi khi bạn đang trên đường tới khách. Tới nơi là app ngừng gửi.">
+        {phone != null ? <Row label="Số điện thoại" value={phone || 'Chưa có'} onPress={() => setEditingPhone(true)} chevron /> : null}
         <Row label="Phiên bản" value={appVersion} />
         <Row label="Máy chủ" value={serverHost} />
         {privacyUrl ? <Row onPress={() => { void Linking.openURL(privacyUrl!); }} chevron><Text style={[t.body, { color: c.tint }]}>Chính sách quyền riêng tư</Text></Row> : null}
       </Section>
+      {editingPhone && phone != null ? (
+        <Sheet title="Số điện thoại" onClose={() => setEditingPhone(false)}>
+          <PhoneForm current={phone} onSubmit={async (p) => { setPhone((await api.setPhone(p)).phone ?? ''); setEditingPhone(false); }} />
+        </Sheet>
+      ) : null}
     </Screen>
   );
 }

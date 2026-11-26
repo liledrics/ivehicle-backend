@@ -43,6 +43,7 @@ export const api = {
   // Tài khoản gara đăng nhập bằng mã một lần do quản trị viên cấp (24 giờ, 5 lần thử).
   login: (email: string, code: string) => request<{ token: string; user: User }>('POST', '/auth/code', { email: email.trim().toLowerCase(), code: code.trim() }),
   me: () => request<User>('GET', '/me'),
+  setPhone: (phone: string) => request<User>('PATCH', '/me', { phone }),
   jobs: () => request<Job[]>('GET', '/rescue/requests'),
   job: (id: string) => request<Job>('GET', `/rescue/requests/${id}`),
   accept: (id: string, at?: Coords) => request<Job>('POST', `/rescue/requests/${id}/accept`, { ...at }),

@@ -7,7 +7,7 @@ vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } }
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => {}), deleteItemAsync: vi.fn(async () => {}) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
-import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, needsMe, parseVnd, validateQuantity } from '../src/actions';
+import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
 import { baseProblem } from '../src/config';
 import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters } from '../src/geo';
@@ -189,4 +189,11 @@ describe('địa chỉ máy chủ', () => {
     expect(baseProblem('http://192.168.1.5:8080', true)).toBeNull();
     expect(baseProblem('ftp://x', true)).toMatch(/HTTPS/);
   });
+});
+
+test('normalizePhone khớp quy tắc của máy chủ', () => {
+  expect(normalizePhone('090 123 4567')).toBe('0901234567');
+  expect(normalizePhone('+84 912.345.678')).toBe('+84912345678');
+  expect(normalizePhone('12345')).toBeNull();
+  expect(normalizePhone('')).toBeNull();
 });

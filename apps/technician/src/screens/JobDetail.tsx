@@ -135,6 +135,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
               <Row label="Xe" value={[job.vehicle.manufacturer, job.vehicle.model].filter(Boolean).join(' ') || '—'} />
               <Row label="Quãng đường" value={`${job.distanceKm.toFixed(1)} km${job.branch ? ` · ${job.branch.name}` : ''}`} tabular />
               {job.afterHours ? <Row label="Ngoài giờ" value="Có phụ phí 22:00–06:00" /> : null}
+              {job.customer?.phone ? <Row onPress={() => { void Linking.openURL(`tel:${job.customer!.phone}`); }} chevron><Text style={[t.body, { color: c.tint }]}>Gọi khách · {job.customer.displayName}</Text></Row>
+                : OPEN_STATUSES.has(job.status) ? <Row label="Gọi khách" value="Khách chưa thêm số" /> : null}
               {to ? <Row onPress={() => navigate(to)} chevron><Text style={[t.body, { color: c.tint }]}>Dẫn đường tới xe khách</Text></Row> : <Row label="Vị trí khách" value="Khách không chia sẻ" />}
             </Section>
 
