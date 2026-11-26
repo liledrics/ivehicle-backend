@@ -1,6 +1,15 @@
-// Khớp API iVehicle đang chạy sẵn (backend/src/core.ts: toJob, toVan, toPart). Chỉ khai báo các trường app dùng.
-export type JobStatus = 'requested' | 'assigned' | 'en_route' | 'on_site' | 'completed' | 'cancelled';
+// Khớp API iVehicle đang chạy sẵn (backend/src/core.ts: toJob, toVan, toPart, toQuote, toPayment). Chỉ khai báo các trường app dùng.
+export type JobStatus =
+  | 'requested' | 'assigned' | 'en_route' | 'on_site' | 'quote_review' | 'quote_sent'
+  | 'in_progress' | 'awaiting_acceptance' | 'completed' | 'unresolved' | 'cancelled';
 export type Problem = 'wontStart' | 'battery' | 'flatTire' | 'outOfFuel' | 'evDepleted' | 'accident' | 'towing' | 'locked' | 'other';
+export type DiagnosisCategory = 'battery' | 'tire' | 'fuel' | 'engine' | 'electrical' | 'lockout' | 'accident' | 'other';
+export type Resolution = 'repair' | 'tow' | 'garage' | 'out_of_scope';
+export type QuoteLineKind = 'labor' | 'part' | 'travel' | 'towing';
+export type QuoteLine = { kind: QuoteLineKind; title: string; quantity: number; unitPriceVnd: number };
+export type Quote = { id: string; version: number; status: 'proposed' | 'sent' | 'approved' | 'rejected' | 'superseded'; lines: QuoteLine[]; totalVnd: number; note: string; decisionNote: string };
+export type Payment = { id: string; method: 'cash' | 'transfer'; amountVnd: number; reference: string; recordedAt: string; confirmedAt: string | null };
+export type PhotoStage = 'before' | 'during' | 'after';
 
 export type UsedPart = { id: string; sku: string; name: string; quantity: number; unitPriceVnd: number; totalVnd: number };
 export type Job = {
@@ -8,7 +17,10 @@ export type Job = {
   latitude: number | null; longitude: number | null; branch: { id: string; name: string } | null;
   vehicle: { plateNumber: string; manufacturer: string; model: string };
   technician: { id: string; displayName: string } | null;
-  parts: UsedPart[]; partsTotalVnd: number; photos: { id: string; createdAt: string }[];
+  parts: UsedPart[]; partsTotalVnd: number; photos: { id: string; stage: PhotoStage; createdAt: string }[];
+  diagnosis: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean | null; resolution: Resolution } | null;
+  quotes: Quote[]; currentQuote: Quote | null;
+  amountDueVnd: number; paidVnd: number; paymentStatus: 'none' | 'pending' | 'paid' | 'over'; payments: Payment[];
   createdAt: string; updatedAt: string; events: { status: JobStatus; note: string; occurredAt: string }[];
 };
 
@@ -16,3 +28,4 @@ export type User = { id: string; email: string | null; displayName: string; role
 export type Van = { id: string; name: string; plateNumber: string; technicianId: string | null; latitude: number | null; longitude: number | null };
 export type Part = { id: string; sku: string; name: string; unitPriceVnd: number };
 export type StockItem = { part: Part; location: string; onHand: number };
+export type Coords = { latitude: number; longitude: number };

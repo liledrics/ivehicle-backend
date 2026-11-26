@@ -1,4 +1,4 @@
-import type { Job, StockItem, User, Van } from './types';
+import type { Coords, DiagnosisCategory, Job, PhotoStage, QuoteLine, Resolution, StockItem, User, Van } from './types';
 
 import { BASE, configProblem } from './config';
 
@@ -45,11 +45,20 @@ export const api = {
   me: () => request<User>('GET', '/me'),
   jobs: () => request<Job[]>('GET', '/rescue/requests'),
   job: (id: string) => request<Job>('GET', `/rescue/requests/${id}`),
-  accept: (id: string) => request<Job>('POST', `/rescue/requests/${id}/accept`, {}),
-  onSite: (id: string) => request<Job>('POST', `/rescue/requests/${id}/status`, { status: 'on_site' }),
-  complete: (id: string, note?: string) => request<Job>('POST', `/rescue/requests/${id}/complete`, note ? { note } : {}),
+  accept: (id: string, at?: Coords) => request<Job>('POST', `/rescue/requests/${id}/accept`, { ...at }),
+  // Sau khi từ chối, ca không còn là của mình: máy chủ chỉ trả { id, status }.
+  decline: (id: string, reason: string) => request<{ id: string; status: string }>('POST', `/rescue/requests/${id}/decline`, { reason }),
+  // Dưới 100 m thì không cần lý do; xa hơn phải có `note` (máy chủ kiểm tra lại).
+  arrive: (id: string, at: Coords | null, note?: string) => request<Job>('POST', `/rescue/requests/${id}/status`, { status: 'on_site', ...at, ...(note ? { note } : {}) }),
+  diagnose: (id: string, d: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean; resolution: Resolution }) => request<Job>('POST', `/rescue/requests/${id}/diagnosis`, d),
+  quote: (id: string, lines: QuoteLine[], note?: string) => request<Job>('POST', `/rescue/requests/${id}/quote`, { lines, ...(note ? { note } : {}) }),
+  unresolved: (id: string, reason: string, at?: Coords) => request<Job>('POST', `/rescue/requests/${id}/unresolved`, { reason, ...at }),
   addPart: (id: string, partId: string, quantity: number) => request<Job>('POST', `/rescue/requests/${id}/parts`, { partId, quantity }),
-  uploadPhoto: (id: string, blob: Blob, contentType: string) => request<Job>('POST', `/rescue/requests/${id}/photos`, undefined, { body: blob, contentType }),
+  returnPart: (id: string, partId: string, quantity: number) => request<Job>('POST', `/rescue/requests/${id}/parts/return`, { partId, quantity }),
+  result: (id: string, note: string, at?: Coords) => request<Job>('POST', `/rescue/requests/${id}/result`, { note, ...at }),
+  payment: (id: string, method: 'cash' | 'transfer', amountVnd: number, reference?: string) => request<Job>('POST', `/rescue/requests/${id}/payments`, { method, amountVnd, ...(reference ? { reference } : {}) }),
+  uploadPhoto: (id: string, blob: Blob, contentType: string, stage: PhotoStage) => request<Job>('POST', `/rescue/requests/${id}/photos?stage=${stage}`, undefined, { body: blob, contentType }),
+  sos: (at: Coords | null, note?: string) => request<{ id: string }>('POST', '/rescue-vehicles/mine/sos', { ...at, ...(note ? { note } : {}) }),
   stock: () => request<StockItem[]>('GET', '/stock'),
   myVan: () => request<Van[]>('GET', '/rescue-vehicles').then((vans) => vans[0] ?? null),
   location: (latitude: number, longitude: number) => request<Van>('POST', '/rescue-vehicles/mine/location', { latitude, longitude }),

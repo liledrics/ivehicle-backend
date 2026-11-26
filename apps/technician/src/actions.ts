@@ -1,34 +1,60 @@
-import type { JobStatus } from './types';
+import type { Job, JobStatus } from './types';
 
-export type ActionId = 'accept' | 'on_site' | 'parts' | 'photo' | 'complete';
-export type Action = { id: ActionId; label: string; tone: 'primary' | 'secondary' };
+export type ActionId =
+  | 'accept' | 'decline' | 'navigate' | 'arrive' | 'photo_before' | 'diagnose' | 'quote' | 'unresolved'
+  | 'parts' | 'return_part' | 'photo_after' | 'extra_quote' | 'result' | 'payment';
+export type Action = { id: ActionId; label: string; tone: 'primary' | 'secondary' | 'danger' };
+type JobView = Pick<Job, 'status' | 'diagnosis' | 'photos' | 'parts' | 'paymentStatus' | 'latitude'>;
 
-// Việc kỹ thuật viên làm được ở từng trạng thái, khớp thứ tự của backend (assigned → en_route → on_site → completed).
-// Backend không có thao tác từ chối ca, nên app không có nút đó; ảnh nhận được đến khi ca bị huỷ.
-export function actionsFor(status: JobStatus): Action[] {
-  switch (status) {
-    case 'assigned': return [{ id: 'accept', label: 'Nhận ca và xuất phát', tone: 'primary' }];
-    case 'en_route': return [{ id: 'on_site', label: 'Đã tới nơi', tone: 'primary' }, { id: 'photo', label: 'Chụp ảnh hiện trường', tone: 'secondary' }];
-    case 'on_site':
-      return [
-        { id: 'complete', label: 'Hoàn tất cứu hộ', tone: 'primary' },
-        { id: 'parts', label: 'Ghi phụ tùng đã dùng', tone: 'secondary' },
-        { id: 'photo', label: 'Chụp ảnh hiện trường', tone: 'secondary' },
+const has = (job: JobView, stage: 'before' | 'after') => job.photos.some((p) => p.stage === stage);
+
+// Việc kỹ thuật viên làm được ở từng bước, khớp bảng chuyển trạng thái của backend (src/rescueFlow.ts).
+// Nút chính luôn là bước kế tiếp còn thiếu: ảnh hiện trạng → chẩn đoán → báo giá; ảnh sau xử lý → bàn giao.
+export function actionsFor(job: JobView): Action[] {
+  const nav: Action[] = job.latitude != null ? [{ id: 'navigate', label: 'Dẫn đường', tone: 'secondary' }] : [];
+  switch (job.status) {
+    case 'assigned': return [{ id: 'accept', label: 'Nhận ca và xuất phát', tone: 'primary' }, { id: 'decline', label: 'Từ chối', tone: 'danger' }];
+    case 'en_route': return [{ id: 'arrive', label: 'Đã đến', tone: 'primary' }, ...nav];
+    case 'on_site': {
+      const next: Action[] = !has(job, 'before') ? [{ id: 'photo_before', label: 'Chụp ảnh hiện trạng', tone: 'primary' }]
+        : !job.diagnosis ? [{ id: 'diagnose', label: 'Ghi chẩn đoán', tone: 'primary' }]
+        : job.diagnosis.resolution === 'out_of_scope' ? [{ id: 'unresolved', label: 'Báo không xử lý được', tone: 'primary' }]
+        : [{ id: 'quote', label: 'Lập báo giá', tone: 'primary' }];
+      const rest: Action[] = [
+        ...(has(job, 'before') && !next.some((a) => a.id === 'photo_before') ? [{ id: 'photo_before', label: 'Chụp thêm ảnh hiện trạng', tone: 'secondary' } as Action] : []),
+        ...(job.diagnosis ? [{ id: 'diagnose', label: 'Sửa chẩn đoán', tone: 'secondary' } as Action] : []),
+        ...(next[0]!.id === 'unresolved' ? [] : [{ id: 'unresolved', label: 'Không xử lý được', tone: 'danger' } as Action]),
       ];
+      return [...next, ...rest];
+    }
+    case 'in_progress': return [
+      has(job, 'after') ? { id: 'result', label: 'Bàn giao cho khách', tone: 'primary' } : { id: 'photo_after', label: 'Chụp ảnh sau xử lý', tone: 'primary' },
+      { id: 'parts', label: 'Ghi phụ tùng đã dùng', tone: 'secondary' },
+      ...(job.parts.length ? [{ id: 'return_part', label: 'Hoàn phụ tùng về xe', tone: 'secondary' } as Action] : []),
+      ...(has(job, 'after') ? [{ id: 'photo_after', label: 'Chụp thêm ảnh sau xử lý', tone: 'secondary' } as Action] : []),
+      { id: 'extra_quote', label: 'Báo giá bổ sung', tone: 'secondary' },
+    ];
+    case 'awaiting_acceptance': case 'completed':
+      return job.paymentStatus === 'paid' ? [] : [{ id: 'payment', label: 'Ghi đã thu tiền', tone: job.status === 'completed' ? 'primary' : 'secondary' }];
     default: return [];
   }
 }
 
-// Ca đang làm; app chỉ gửi vị trí xe khi đã nhận ca (backend chỉ cho khách thấy vị trí ở en_route và on_site).
-export const ACTIVE_STATUSES = new Set<JobStatus>(['assigned', 'en_route', 'on_site']);
-export const SHARE_LOCATION_STATUSES = new Set<JobStatus>(['en_route', 'on_site']);
+// Ca còn việc cho kỹ thuật viên (kể cả ca đã nghiệm thu nhưng chưa thu đủ tiền).
+export const OPEN_STATUSES = new Set<JobStatus>(['assigned', 'en_route', 'on_site', 'quote_review', 'quote_sent', 'in_progress', 'awaiting_acceptance']);
+export const needsMe = (job: Pick<Job, 'status' | 'paymentStatus'>) => OPEN_STATUSES.has(job.status) || (job.status === 'completed' && job.paymentStatus !== 'paid');
+// Chỉ theo dõi vị trí khi đang trên đường tới khách; tới nơi rồi thì tắt (quyền riêng tư, pin).
+export const SHARE_LOCATION_STATUSES = new Set<JobStatus>(['en_route']);
 
-// Số lượng phụ tùng hợp lệ theo API (nguyên, 1–100) và không vượt tồn trên xe.
-export function validateQuantity(raw: string, onHand: number): string | null {
+// Số lượng phụ tùng hợp lệ theo API (nguyên, 1–100) và không vượt `max` (tồn trên xe hoặc số đã dùng).
+export function validateQuantity(raw: string, max: number, what = 'Trên xe chỉ còn'): string | null {
   if (!/^[0-9]+$/.test(raw)) return 'Nhập số lượng là số nguyên';
   const n = Number(raw);
   if (n < 1) return 'Số lượng tối thiểu là 1';
   if (n > 100) return 'Mỗi lần ghi tối đa 100';
-  if (n > onHand) return `Trên xe chỉ còn ${onHand}`;
+  if (n > max) return `${what} ${max}`;
   return null;
 }
+
+// Số tiền VND nhập tay: chỉ chữ số, bỏ dấu chấm phân cách.
+export const parseVnd = (raw: string) => { const digits = raw.replace(/[.\s,đ]/g, ''); return /^[0-9]+$/.test(digits) ? Number(digits) : NaN; };

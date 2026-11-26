@@ -36,10 +36,10 @@
         "expo-location",
         {
           "locationWhenInUsePermission": "iVehicle dùng vị trí xe cứu hộ của bạn khi bạn đang làm ca, để khách và điều phối biết xe đang ở đâu.",
-          "isIosBackgroundLocationEnabled": false,
-          "isAndroidBackgroundLocationEnabled": false,
-          "locationAlwaysAndWhenInUsePermission": false,
-          "locationAlwaysPermission": false
+          "locationAlwaysAndWhenInUsePermission": "Khi bạn đang trên đường tới khách, iVehicle tiếp tục gửi vị trí xe cả lúc app ở nền để khách và điều phối thấy giờ tới. Tới nơi là app ngừng gửi.",
+          "locationAlwaysPermission": false,
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
         }
       ],
       [

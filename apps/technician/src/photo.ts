@@ -5,18 +5,18 @@ const ALLOWED = ['image/jpeg', 'image/png', 'image/heic'];
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // giới hạn của API (≤ 5 MB mỗi ảnh)
 
 // Hỏi chụp mới hay chọn từ thư viện bằng action sheet của hệ thống; trả về null nếu người dùng huỷ.
-function chooseSource(): Promise<'camera' | 'library' | null> {
+function chooseSource(title: string): Promise<'camera' | 'library' | null> {
   if (Platform.OS !== 'ios') return Promise.resolve('library');
   return new Promise((resolve) => {
-    ActionSheetIOS.showActionSheetWithOptions({ options: ['Chụp ảnh', 'Chọn từ thư viện', 'Huỷ'], cancelButtonIndex: 2, title: 'Ảnh hiện trường' }, (i) => resolve(i === 0 ? 'camera' : i === 1 ? 'library' : null));
+    ActionSheetIOS.showActionSheetWithOptions({ options: ['Chụp ảnh', 'Chọn từ thư viện', 'Huỷ'], cancelButtonIndex: 2, title }, (i) => resolve(i === 0 ? 'camera' : i === 1 ? 'library' : null));
   });
 }
 
 export type PickedPhoto = { blob: Blob; contentType: string };
 
 // Trả lỗi bằng tiếng Việt qua ngoại lệ để form hiển thị; huỷ thì trả null.
-export async function pickPhoto(): Promise<PickedPhoto | null> {
-  const source = await chooseSource();
+export async function pickPhoto(title = 'Ảnh hiện trường'): Promise<PickedPhoto | null> {
+  const source = await chooseSource(title);
   if (!source) return null;
   const perm = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
   if (!perm.granted) throw new Error(source === 'camera' ? 'Cần cho phép dùng camera trong Cài đặt' : 'Cần cho phép truy cập thư viện ảnh trong Cài đặt');
