@@ -1,4 +1,4 @@
-import type { Coords, DiagnosisCategory, Job, PhotoStage, QuoteLine, Resolution, StockItem, User, Van } from './types';
+import type { Coords, DiagnosisCategory, Duty, Job, PhotoStage, QuoteLine, Resolution, StockItem, User, Van } from './types';
 
 import { BASE, configProblem } from './config';
 
@@ -61,6 +61,11 @@ export const api = {
   uploadPhoto: (id: string, blob: Blob, contentType: string, stage: PhotoStage) => request<Job>('POST', `/rescue/requests/${id}/photos?stage=${stage}`, undefined, { body: blob, contentType }),
   sos: (at: Coords | null, note?: string) => request<{ id: string }>('POST', '/rescue-vehicles/mine/sos', { ...at, ...(note ? { note } : {}) }),
   stock: () => request<StockItem[]>('GET', '/stock'),
+  duty: () => request<Duty>('GET', '/duty'),
+  // Vào ca phải chọn một xe đang trống; máy chủ chặn nếu thợ khác vừa chọn xe đó.
+  startDuty: (vehicleId: string) => request<Duty>('POST', '/duty/start', { vehicleId }),
+  // Máy chủ chặn hết ca khi còn việc đang mở và trả lý do.
+  endDuty: () => request<Duty>('POST', '/duty/end'),
   myVan: () => request<Van[]>('GET', '/rescue-vehicles').then((vans) => vans[0] ?? null),
   location: (latitude: number, longitude: number) => request<Van>('POST', '/rescue-vehicles/mine/location', { latitude, longitude }),
 };

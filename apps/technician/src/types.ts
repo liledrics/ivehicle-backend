@@ -31,3 +31,6 @@ export type Van = { id: string; name: string; plateNumber: string; technicianId:
 export type Part = { id: string; sku: string; name: string; unitPriceVnd: number };
 export type StockItem = { part: Part; location: string; onHand: number };
 export type Coords = { latitude: number; longitude: number };
+// Ca trực (GET /duty): null = đang hết ca. Hết ca thì kèm danh sách xe còn trống để chọn khi vào ca.
+export type DutyVan = { id: string; name: string; plateNumber: string };
+export type Duty = { onDutySince: string | null; vehicle: DutyVan | null; freeVehicles: DutyVan[] };

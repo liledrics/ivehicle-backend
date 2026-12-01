@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, RefreshControl, Text, View } from 'react-native';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, needsMe } from '../actions';
 import { flushPending } from '../offline';
 import { sendSos } from '../sos';
@@ -8,7 +8,7 @@ import { stopTracking } from '../tracking';
 import { PROBLEM_LABEL, STATUS_LABEL } from '../labels';
 import { usePoll } from '../usePoll';
 import { c, t } from '../theme';
-import type { Job } from '../types';
+import type { Duty, DutyVan, Job } from '../types';
 import { appVersion, privacyUrl, serverHost } from '../config';
 import { Button, ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Sheet, Spinner } from '../ui';
 import { PhoneForm } from './Forms';
@@ -16,7 +16,7 @@ import { PhoneForm } from './Forms';
 const where = (j: Job) => (j.latitude != null && j.longitude != null ? `${j.latitude.toFixed(4)}, ${j.longitude.toFixed(4)}` : 'Chưa có vị trí');
 
 export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
-  const { data, error, refresh } = usePoll(async () => { await flushPending(); return { jobs: await api.jobs(), van: await api.myVan().catch(() => null) }; }, []);
+  const { data, error, refresh } = usePoll(async () => { await flushPending(); return { jobs: await api.jobs(), duty: await api.duty() }; }, []);
   const [pulling, setPulling] = useState(false);
   const [phone, setPhone] = useState<string | null>(null); // null: chưa tải
   const [editingPhone, setEditingPhone] = useState(false);
@@ -49,8 +49,7 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
     <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />}>
       <NavBar action="Đăng xuất" onAction={confirmLogout} />
       <LargeTitle>Ca của bạn</LargeTitle>
-      {data?.van ? <Text style={[t.subhead, { color: c.secondary, marginTop: 4 }]}>Xe cứu hộ: {data.van.name} · {data.van.plateNumber}</Text> : null}
-      {data && !data.van ? <Text style={[t.subhead, { color: c.secondary, marginTop: 4 }]}>Bạn chưa được gán xe cứu hộ. Hỏi điều phối để nhận ca.</Text> : null}
+      {data ? <DutySection duty={data.duty} onChanged={refresh} /> : null}
       <ErrorText text={error} />
       {!data ? <Spinner label="Đang tải ca…" /> : jobs.length === 0 ? (
         <View style={{ alignItems: 'center', paddingVertical: 64, gap: 6 }}>
@@ -78,5 +77,37 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
         </Sheet>
       ) : null}
     </Screen>
+  );
+}
+
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Ho_Chi_Minh' });
+const problemText = (e: unknown) => (e instanceof ApiError ? e.message : 'Không thực hiện được, thử lại sau');
+
+/** Vào ca (chọn xe đang trống) / hết ca. Hết ca là điều phối không giao việc mới cho bạn nữa. */
+function DutySection({ duty, onChanged }: { duty: Duty; onChanged: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    try { await fn(); await onChanged(); } catch (e) { Alert.alert('Chưa được', problemText(e)); } finally { setBusy(false); }
+  };
+  if (duty.onDutySince) {
+    const end = () => Alert.alert('Hết ca?', 'Điều phối sẽ không giao việc mới cho bạn, xe được trả lại cho người khác chọn.', [
+      { text: 'Huỷ', style: 'cancel' }, { text: 'Hết ca', style: 'destructive', onPress: () => { void run(api.endDuty); } },
+    ]);
+    return (
+      <Section title="Ca trực" footer="Còn việc đang mở thì chưa hết ca được.">
+        <Row label="Trong ca từ" value={hhmm(duty.onDutySince)} />
+        {duty.vehicle ? <Row label="Xe" value={`${duty.vehicle.name} · ${duty.vehicle.plateNumber}`} /> : null}
+        <Row><Button label="Hết ca" tone="destructive" busy={busy} onPress={end} style={{ flex: 1 }} /></Row>
+      </Section>
+    );
+  }
+  const start = (v: DutyVan) => Alert.alert(`Vào ca với ${v.name}?`, v.plateNumber, [
+    { text: 'Huỷ', style: 'cancel' }, { text: 'Vào ca', onPress: () => { void run(() => api.startDuty(v.id)); } },
+  ]);
+  return (
+    <Section title="Bạn đang hết ca" footer={duty.freeVehicles.length ? 'Chọn xe bạn chạy hôm nay để vào ca. Điều phối chỉ giao việc cho người đang trong ca.' : 'Không còn xe trống. Báo điều phối nếu xe của bạn đang bị người khác giữ.'}>
+      {duty.freeVehicles.map((v) => <Row key={v.id} label={v.name} value={v.plateNumber} onPress={busy ? undefined : () => start(v)} chevron />)}
+    </Section>
   );
 }
