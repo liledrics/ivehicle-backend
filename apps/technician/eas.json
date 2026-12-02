@@ -17,13 +17,13 @@
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ivehicle-api.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://ivehicle.onrender.com"
       }
     },
     "production": {
       "autoIncrement": true,
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://ivehicle-api.onrender.com"
+        "EXPO_PUBLIC_API_URL": "https://ivehicle.onrender.com"
       }
     }
   },
