@@ -17,7 +17,7 @@ Trạng thái: **mã nguồn và cấu hình đã sẵn sàng build phát hành*
 
 ## Cần bạn làm (tài khoản, chi phí hoặc quyết định)
 
-1. **Triển khai backend iVehicle lên máy chủ có HTTPS.** README của backend ghi rõ chưa chọn nơi chạy. Đến lúc đó đặt `EXPO_PUBLIC_API_URL` trong `eas.json` (đang là `REPLACE-WITH-...`). App không phát hành được nếu máy chủ chỉ chạy `localhost:8080`.
+1. **Triển khai backend iVehicle lên máy chủ có HTTPS.** Backend dùng Blueprint `render.yaml` (repo `ivehicle`); `eas.json` đã trỏ `EXPO_PUBLIC_API_URL` tới `https://ivehicle-api.onrender.com`. Nếu Render cấp URL khác (thêm hậu tố), sửa lại trong `eas.json`.
 2. **Apple Developer Program** (thành viên trả phí hằng năm) để ký app, TestFlight và App Store. Không có tài khoản này thì không đưa lên iPhone ngoài chế độ phát triển được.
 3. **Tài khoản Expo/EAS** (có gói miễn phí): `npx eas-cli login`, `npx eas-cli init` (ghi `projectId` vào `app.json`), rồi `npx eas-cli build -p ios --profile production`. Mình không chạy các lệnh này vì cần đăng nhập và có thể tốn hạn mức.
 4. **Xác nhận bundle id** `com.ivehicle.technician` (hoặc đổi trong `app.json` trước lần build đầu; sau khi đăng ký trên Apple thì khó đổi).
