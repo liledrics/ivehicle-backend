@@ -10,7 +10,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
 import { baseProblem } from '../src/config';
-import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters } from '../src/geo';
+import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters, regionFor } from '../src/geo';
 import { HINT, PROBLEM_LABEL, STATUS_LABEL } from '../src/labels';
 import { MAX_PENDING, enqueue, type Pending } from '../src/offline';
 import type { Job, JobStatus, Problem } from '../src/types';
@@ -196,4 +196,19 @@ test('normalizePhone khớp quy tắc của máy chủ', () => {
   expect(normalizePhone('+84 912.345.678')).toBe('+84912345678');
   expect(normalizePhone('12345')).toBeNull();
   expect(normalizePhone('')).toBeNull();
+});
+
+describe('bản đồ trang chính', () => {
+  test('không có ca: trung tâm TP.HCM', () => {
+    expect(regionFor([])).toMatchObject({ latitude: 10.7769, longitude: 106.7009 });
+  });
+  test('một điểm: căn giữa điểm đó, vùng tối thiểu', () => {
+    expect(regionFor([{ latitude: 10.8, longitude: 106.6 }])).toEqual({ latitude: 10.8, longitude: 106.6, latitudeDelta: 0.02, longitudeDelta: 0.02 });
+  });
+  test('nhiều điểm: ôm vừa cả hai, có lề', () => {
+    const r = regionFor([{ latitude: 10.7, longitude: 106.6 }, { latitude: 10.9, longitude: 106.8 }]);
+    expect(r.latitude).toBeCloseTo(10.8);
+    expect(r.longitude).toBeCloseTo(106.7);
+    expect(r.latitudeDelta).toBeCloseTo(0.28);
+  });
 });

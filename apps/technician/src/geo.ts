@@ -17,3 +17,14 @@ export const formatDistance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : 
 export const directionsUrl = (to: Coords, app: 'apple' | 'google') => app === 'apple'
   ? `http://maps.apple.com/?daddr=${to.latitude},${to.longitude}`
   : `https://www.google.com/maps/dir/?api=1&destination=${to.latitude},${to.longitude}`;
+
+// Vùng bản đồ ôm vừa mọi điểm (thêm lề 40%); không có điểm nào thì lấy trung tâm TP.HCM.
+export function regionFor(points: Coords[]) {
+  if (!points.length) return { latitude: 10.7769, longitude: 106.7009, latitudeDelta: 0.12, longitudeDelta: 0.12 };
+  const lats = points.map((p) => p.latitude), lons = points.map((p) => p.longitude);
+  const [minLat, maxLat, minLon, maxLon] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+  return {
+    latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2,
+    latitudeDelta: Math.max(0.02, (maxLat - minLat) * 1.4), longitudeDelta: Math.max(0.02, (maxLon - minLon) * 1.4),
+  };
+}

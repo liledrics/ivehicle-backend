@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import MapView, { Marker } from 'react-native-maps';
 import { Alert, Linking, RefreshControl, Text, View } from 'react-native';
 import { api, ApiError } from '../api';
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, needsMe } from '../actions';
@@ -8,6 +9,7 @@ import { stopTracking } from '../tracking';
 import { PROBLEM_LABEL, STATUS_LABEL } from '../labels';
 import { usePoll } from '../usePoll';
 import { c, t } from '../theme';
+import { regionFor } from '../geo';
 import type { Duty, DutyVan, Job } from '../types';
 import { appVersion, privacyUrl, serverHost } from '../config';
 import { Button, ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Sheet, Spinner } from '../ui';
@@ -49,6 +51,7 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
     <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />}>
       <NavBar action="Đăng xuất" onAction={confirmLogout} />
       <LargeTitle>Ca của bạn</LargeTitle>
+      {data ? <JobsMap jobs={active} onOpen={onOpen} /> : null}
       {data ? <DutySection duty={data.duty} onChanged={refresh} /> : null}
       <ErrorText text={error} />
       {!data ? <Spinner label="Đang tải ca…" /> : jobs.length === 0 ? (
@@ -109,5 +112,22 @@ function DutySection({ duty, onChanged }: { duty: Duty; onChanged: () => Promise
     <Section title="Bạn đang hết ca" footer={duty.freeVehicles.length ? 'Chọn xe bạn chạy hôm nay để vào ca. Điều phối chỉ giao việc cho người đang trong ca.' : 'Không còn xe trống. Báo điều phối nếu xe của bạn đang bị người khác giữ.'}>
       {duty.freeVehicles.map((v) => <Row key={v.id} label={v.name} value={v.plateNumber} onPress={busy ? undefined : () => start(v)} chevron />)}
     </Section>
+  );
+}
+
+/** Bản đồ trang chính: vị trí của bạn và chỗ khách của các ca đang làm; chạm ghim để mở ca. Apple Maps trên iOS, không cần khoá API. */
+function JobsMap({ jobs, onOpen }: { jobs: Job[]; onOpen: (id: string) => void }) {
+  const placed = jobs.filter((j) => j.latitude != null && j.longitude != null) as (Job & { latitude: number; longitude: number })[];
+  return (
+    <View style={{ height: 240, borderRadius: 12, overflow: 'hidden', marginTop: 12 }}>
+      <MapView style={{ flex: 1 }} initialRegion={regionFor(placed)} showsUserLocation showsMyLocationButton
+        accessibilityLabel={placed.length ? `Bản đồ ${placed.length} ca đang làm` : 'Bản đồ, chưa có ca đang làm'}>
+        {placed.map((j) => (
+          <Marker key={j.id} coordinate={{ latitude: j.latitude, longitude: j.longitude }} pinColor={j.status === 'assigned' ? 'orange' : 'red'}
+            title={`${j.vehicle.plateNumber} · ${PROBLEM_LABEL[j.problem] ?? j.problem}`} description={`${STATUS_LABEL[j.status]} · chạm để mở`}
+            onCalloutPress={() => onOpen(j.id)} />
+        ))}
+      </MapView>
+    </View>
   );
 }
