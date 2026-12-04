@@ -34,3 +34,6 @@ export type Coords = { latitude: number; longitude: number };
 // Ca trực (GET /duty): null = đang hết ca. Hết ca thì kèm danh sách xe còn trống để chọn khi vào ca.
 export type DutyVan = { id: string; name: string; plateNumber: string };
 export type Duty = { onDutySince: string | null; vehicle: DutyVan | null; freeVehicles: DutyVan[] };
+
+// Chi nhánh / xưởng (GET /catalog/branches, công khai).
+export type Branch = { id: string; name: string; address: string; latitude: number; longitude: number };

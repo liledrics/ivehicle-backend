@@ -1,4 +1,4 @@
-import type { Coords, DiagnosisCategory, Duty, Job, PhotoStage, QuoteLine, Resolution, StockItem, User, Van } from './types';
+import type { Branch, Coords, DiagnosisCategory, Duty, Job, PhotoStage, QuoteLine, Resolution, StockItem, User, Van } from './types';
 
 import { BASE, configProblem } from './config';
 
@@ -40,6 +40,7 @@ async function request<T>(method: string, path: string, body?: unknown, raw?: { 
 
 export const api = {
   health: () => request<{ ok: boolean }>('GET', '/health'),
+  branches: () => request<Branch[]>('GET', '/catalog/branches'),
   // Tài khoản gara đăng nhập bằng mã một lần do quản trị viên cấp (24 giờ, 5 lần thử).
   login: (email: string, code: string) => request<{ token: string; user: User }>('POST', '/auth/code', { email: email.trim().toLowerCase(), code: code.trim() }),
   me: () => request<User>('GET', '/me'),

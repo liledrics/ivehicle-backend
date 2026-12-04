@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, Image, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, api, photoSource } from '../api';
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, type ActionId } from '../actions';
-import { directionsUrl, distanceMeters, formatDistance } from '../geo';
+import { directionsUrl, distanceMeters, formatDistance, towDestination } from '../geo';
 import { CATEGORY_LABEL, HINT, LINE_LABEL, PROBLEM_LABEL, RESOLUTION_LABEL, STATUS_LABEL, vnd } from '../labels';
 import { flushPending, sendOrQueue } from '../offline';
 import { pickPhoto } from '../photo';
@@ -13,7 +13,7 @@ import { currentPosition, startTracking, stopTracking, type TrackingMode } from 
 import { usePoll } from '../usePoll';
 import { ActionBar, Button, ErrorText, LargeTitle, NavBar, Notice, Pill, Row, Screen, Section, Sheet, Spinner, haptic } from '../ui';
 import { ArriveForm, DiagnosisForm, PartsForm, PaymentForm, QuoteForm, ReasonForm, ResultForm, ReturnPartForm } from './Forms';
-import type { Coords, Job, PhotoStage, StockItem } from '../types';
+import type { Branch, Coords, Job, PhotoStage, StockItem } from '../types';
 
 type Form = 'decline' | 'arrive' | 'diagnose' | 'quote' | 'extra_quote' | 'unresolved' | 'parts' | 'return_part' | 'result' | 'payment';
 const FORM_TITLE: Record<Form, string> = {
@@ -35,6 +35,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
   const [form, setForm] = useState<Form | null>(null);
   const [stock, setStock] = useState<StockItem[] | null>(null);
   const [here, setHere] = useState<Coords | null>(null);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  useEffect(() => { api.branches().then(setBranches).catch(() => {}); }, []); // danh sách xưởng, để tìm xưởng kéo xe về
   useEffect(() => { void currentPosition().then((p) => setHere((h) => h ?? p)); }, []); // vị trí cho bản đồ và khoảng cách; nút "Đã đến" vẫn lấy lại vị trí mới
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -114,6 +116,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
   };
   const to = job ? scene(job) : null;
   const away = to && here ? distanceMeters(here, to) : null;
+  const shop = job ? towDestination(job, branches) : null;
+  const shopKm = shop && to ? formatDistance(distanceMeters(to, shop)) : null;
   // Ảnh kiểm tra: sau khi nhận ca và trước khi ca kết thúc (máy chủ cũng chặn ca đã kết thúc và quá 20 ảnh).
   const canInspect = !!job && OPEN_STATUSES.has(job.status) && job.status !== 'assigned' && job.photos.length < 20;
   const done = async () => { setForm(null); await refresh(); };
@@ -131,7 +135,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
             </View>
             {HINT[job.status] ? <Text style={[t.body, { color: c.secondary, marginTop: 8 }]}>{HINT[job.status]}</Text> : null}
             {to && OPEN_STATUSES.has(job.status) ? <MapPanel height={200} here={here} label={`Bản đồ: xe khách${away != null ? `, cách bạn ${formatDistance(away)}` : ''}`}
-              pins={[{ id: 'scene', coordinate: to, color: 'red', title: `Xe khách · ${job.vehicle.plateNumber}`, description: away != null ? `Cách bạn ${formatDistance(away)} · chạm để dẫn đường` : 'Chạm để dẫn đường', onPress: () => navigate(to) }]} /> : null}
+              pins={[{ id: 'scene', coordinate: to, color: 'red', title: `Xe khách · ${job.vehicle.plateNumber}`, description: away != null ? `Cách bạn ${formatDistance(away)} · chạm để dẫn đường` : 'Chạm để dẫn đường', onPress: () => navigate(to) },
+                ...(shop ? [{ id: 'shop', coordinate: shop, color: 'purple', title: `Xưởng · ${shop.name}`, description: `${shopKm ? `Cách xe khách ${shopKm} · ` : ''}chạm để dẫn đường`, onPress: () => navigate(shop) }] : [])]} /> : null}
             {job.problem === 'accident' ? <Notice tone="danger">Va chạm: ưu tiên an toàn, nghe điều phối trước khi làm.</Notice> : null}
             {queueNote ? <Notice tone="warn">{queueNote}</Notice> : null}
             {gpsWarn ? <Notice tone="warn">{gpsWarn}</Notice> : null}
@@ -155,6 +160,15 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
                 <Row label="Biển số" value={job.diagnosis.plateConfirmed === false ? 'Không khớp' : 'Đúng xe'} />
                 <Row><Text style={[t.body, { color: c.label }]}>{job.diagnosis.note}</Text></Row>
                 {job.diagnosis.safetyNote ? <Row><Text style={[t.body, { color: c.red }]}>An toàn: {job.diagnosis.safetyNote}</Text></Row> : null}
+              </Section>
+            ) : null}
+
+            {shop && OPEN_STATUSES.has(job.status) ? (
+              <Section title="Kéo về xưởng" footer={job.branch ? 'Xưởng khách đã chọn khi gọi kéo xe.' : 'Xưởng gần xe khách nhất theo đường chim bay. Báo điều phối nếu cần kéo về xưởng khác.'}>
+                <Row label="Xưởng" value={shop.name} />
+                {shop.address ? <Row label="Địa chỉ" value={shop.address} /> : null}
+                {shopKm ? <Row label="Cách xe khách" value={shopKm} tabular /> : null}
+                <Row onPress={() => navigate(shop)} chevron><Text style={[t.body, { color: c.tint }]}>Dẫn đường tới xưởng</Text></Row>
               </Section>
             ) : null}
 

@@ -1,4 +1,4 @@
-import type { Coords } from './types';
+import type { Branch, Coords, Job } from './types';
 
 // Khớp backend (src/rescueFlow.ts): "Đã đến" không cần lý do khi cách xe khách tối đa 100 m.
 export const ARRIVAL_RADIUS_M = 100;
@@ -27,4 +27,15 @@ export function regionFor(points: Coords[]) {
     latitude: (minLat + maxLat) / 2, longitude: (minLon + maxLon) / 2,
     latitudeDelta: Math.max(0.02, (maxLat - minLat) * 1.4), longitudeDelta: Math.max(0.02, (maxLon - minLon) * 1.4),
   };
+}
+
+/**
+ * Xưởng cần kéo xe về: chi nhánh máy chủ đã chọn khi khách gọi kéo xe; nếu chưa có mà chẩn đoán là kéo xe / chuyển xưởng
+ * thì lấy chi nhánh gần xe khách nhất. Các trường hợp khác: null.
+ */
+export function towDestination(job: Pick<Job, 'branch' | 'diagnosis' | 'latitude' | 'longitude'>, branches: Branch[]): Branch | null {
+  if (job.branch) return branches.find((b) => b.id === job.branch!.id) ?? null;
+  if (!job.diagnosis || !['tow', 'garage'].includes(job.diagnosis.resolution) || job.latitude == null || job.longitude == null) return null;
+  const scene = { latitude: job.latitude, longitude: job.longitude };
+  return branches.reduce<Branch | null>((best, b) => (!best || distanceMeters(scene, b) < distanceMeters(scene, best) ? b : best), null);
 }

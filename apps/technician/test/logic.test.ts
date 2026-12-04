@@ -10,7 +10,7 @@ vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, findBySku, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
 import { baseProblem } from '../src/config';
-import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters, regionFor } from '../src/geo';
+import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters, regionFor, towDestination } from '../src/geo';
 import { HINT, PROBLEM_LABEL, STATUS_LABEL } from '../src/labels';
 import { MAX_PENDING, enqueue, type Pending } from '../src/offline';
 import type { Job, JobStatus, Problem } from '../src/types';
@@ -221,5 +221,26 @@ describe('quét mã phụ tùng', () => {
   test('mã không có trên xe thì trả null', () => {
     expect(findBySku(stock, 'TIRE-R15')).toBeNull();
     expect(findBySku([], 'BAT-45AH')).toBeNull();
+  });
+});
+
+describe('kéo xe về xưởng', () => {
+  const branches = [
+    { id: 'q10', name: 'Quận 10', address: '', latitude: 10.7726, longitude: 106.668 },
+    { id: 'thu-duc', name: 'Thủ Đức', address: '', latitude: 10.85, longitude: 106.7718 },
+  ];
+  const at = { latitude: 10.84, longitude: 106.77 }; // gần Thủ Đức
+  const diag = (resolution: 'repair' | 'tow' | 'garage' | 'out_of_scope') => ({ category: 'engine' as const, note: '', safetyNote: '', plateConfirmed: true, resolution });
+  test('chi nhánh máy chủ đã chọn được ưu tiên', () => {
+    expect(towDestination({ branch: { id: 'q10', name: 'Quận 10' }, diagnosis: null, ...at }, branches)?.id).toBe('q10');
+  });
+  test('chẩn đoán kéo xe / chuyển xưởng: chi nhánh gần xe khách nhất', () => {
+    expect(towDestination({ branch: null, diagnosis: diag('tow'), ...at }, branches)?.id).toBe('thu-duc');
+    expect(towDestination({ branch: null, diagnosis: diag('garage'), ...at }, branches)?.id).toBe('thu-duc');
+  });
+  test('sửa tại chỗ, chưa chẩn đoán hoặc không có vị trí: không có xưởng', () => {
+    expect(towDestination({ branch: null, diagnosis: diag('repair'), ...at }, branches)).toBeNull();
+    expect(towDestination({ branch: null, diagnosis: null, ...at }, branches)).toBeNull();
+    expect(towDestination({ branch: null, diagnosis: diag('tow'), latitude: null, longitude: null }, branches)).toBeNull();
   });
 });
