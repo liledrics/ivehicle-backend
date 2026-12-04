@@ -42,3 +42,4 @@ yarn-error.*
 # Sinh bởi `expo prebuild`; không commit
 /ios/
 /android/
+dist-web/

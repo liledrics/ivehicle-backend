@@ -38,7 +38,8 @@
     "typecheck": "tsc --noEmit",
     "check:backend": "node scripts/check-backend.mjs",
     "check:release": "node scripts/check-release.mjs",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "build:web": "expo export --platform web --output-dir dist-web"
   },
   "private": true
 }

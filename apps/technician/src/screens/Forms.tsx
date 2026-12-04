@@ -99,11 +99,41 @@ export function ArriveForm({ distance, onSubmit }: { distance: number | null; on
   );
 }
 
+/** Xác nhận xe khi tới nơi: đối chiếu biển số, hãng/mẫu với thông tin khách gửi, và an toàn hiện trường. Có điều sai khác thì bắt buộc ghi chú. */
+export function VerifyForm({ job, onSubmit }: { job: Job; onSubmit: (c: { plateMatches: boolean; modelMatches: boolean; sceneSafe: boolean; note?: string }) => Promise<void> }) {
+  const v = job.vehicleCheck;
+  const yes = (b: boolean | undefined) => (b === false ? 'no' : 'yes') as 'yes' | 'no';
+  const [plate, setPlate] = useState(yes(v?.plateMatches));
+  const [model, setModel] = useState(yes(v?.modelMatches));
+  const [safe, setSafe] = useState(yes(v?.sceneSafe));
+  const [note, setNote] = useState(v?.note ?? '');
+  const mismatch = plate === 'no' || model === 'no' || safe === 'no';
+  const { busy, error, send } = useSend(() => onSubmit({ plateMatches: plate === 'yes', modelMatches: model === 'yes', sceneSafe: safe === 'yes', note: note.trim() || undefined }));
+  const model_ = [job.vehicle.manufacturer, job.vehicle.model].filter(Boolean).join(' ') || 'chưa rõ';
+  return (
+    <View style={{ gap: 4 }}>
+      <Section title={`1. Biển số: ${job.vehicle.plateNumber}`} compact>
+        <Row><Segmented options={[['yes', 'Khớp'], ['no', 'Không khớp']] as const} value={plate} onChange={setPlate} /></Row>
+      </Section>
+      <Section title={`2. Hãng, mẫu xe: ${model_}`} compact>
+        <Row><Segmented options={[['yes', 'Đúng xe'], ['no', 'Khác']] as const} value={model} onChange={setModel} /></Row>
+      </Section>
+      <Section title="3. An toàn hiện trường (cảnh báo, vị trí đỗ)" compact>
+        <Row><Segmented options={[['yes', 'Đã an toàn'], ['no', 'Chưa an toàn']] as const} value={safe} onChange={setSafe} /></Row>
+      </Section>
+      <Field label={mismatch ? 'Ghi rõ điều không khớp / chưa an toàn (bắt buộc)' : 'Ghi chú (không bắt buộc)'} value={note} onChangeText={setNote} multiline maxLength={500} />
+      {hint(mismatch ? 'Điều phối được báo ngay. Không khớp biển số thì gọi khách xác nhận trước khi làm.' : 'Lưu xong thì chụp ảnh hiện trạng.')}
+      <ErrorText text={error} />
+      <Button label="Lưu xác nhận xe" busy={busy} disabled={mismatch && !note.trim()} onPress={send} />
+    </View>
+  );
+}
+
 export function DiagnosisForm({ job, onSubmit }: { job: Job; onSubmit: (d: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean; resolution: Resolution }) => Promise<void> }) {
   const d = job.diagnosis;
   const [category, setCategory] = useState<DiagnosisCategory>(d?.category ?? 'battery');
   const [resolution, setResolution] = useState<Resolution>(d?.resolution ?? 'repair');
-  const [plate, setPlate] = useState<'yes' | 'no'>(d?.plateConfirmed === false ? 'no' : 'yes');
+  const [plate, setPlate] = useState<'yes' | 'no'>((d?.plateConfirmed ?? job.vehicleCheck?.plateMatches) === false ? 'no' : 'yes');
   const [note, setNote] = useState(d?.note ?? '');
   const [safety, setSafety] = useState(d?.safetyNote ?? '');
   const { busy, error, send } = useSend(() => onSubmit({ category, resolution, note: note.trim(), safetyNote: safety.trim(), plateConfirmed: plate === 'yes' }));

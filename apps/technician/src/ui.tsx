@@ -78,7 +78,8 @@ const SegmentedControl = SegmentedControlNative as unknown as React.ComponentTyp
 // Segmented control gốc của iOS (tự theo Dark Mode, Dynamic Type); ngoài iOS thư viện dùng bản tương đương.
 export function Segmented<T extends string>({ options, value, onChange }: { options: readonly (readonly [T, string])[]; value: T; onChange: (v: T) => void }) {
   return (
-    <View style={{ marginBottom: 14 }}>
+    // flex: 1 vì luôn nằm trong Row (hàng ngang): thiếu nó control co về rộng 0 và không hiện.
+    <View style={{ flex: 1 }}>
       <SegmentedControl
         values={options.map(([, label]) => label)} selectedIndex={Math.max(0, options.findIndex(([id]) => id === value))}
         onChange={(e) => { haptic.select(); onChange(options[e.nativeEvent.selectedSegmentIndex]![0]); }}

@@ -52,6 +52,7 @@ export const api = {
   decline: (id: string, reason: string) => request<{ id: string; status: string }>('POST', `/rescue/requests/${id}/decline`, { reason }),
   // Dưới 100 m thì không cần lý do; xa hơn phải có `note` (máy chủ kiểm tra lại).
   arrive: (id: string, at: Coords | null, note?: string) => request<Job>('POST', `/rescue/requests/${id}/status`, { status: 'on_site', ...at, ...(note ? { note } : {}) }),
+  vehicleCheck: (id: string, c: { plateMatches: boolean; modelMatches: boolean; sceneSafe: boolean; note?: string }) => request<Job>('POST', `/rescue/requests/${id}/vehicle-check`, c),
   diagnose: (id: string, d: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean; resolution: Resolution }) => request<Job>('POST', `/rescue/requests/${id}/diagnosis`, d),
   quote: (id: string, lines: QuoteLine[], note?: string) => request<Job>('POST', `/rescue/requests/${id}/quote`, { lines, ...(note ? { note } : {}) }),
   unresolved: (id: string, reason: string, at?: Coords) => request<Job>('POST', `/rescue/requests/${id}/unresolved`, { reason, ...at }),

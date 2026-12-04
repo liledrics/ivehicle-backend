@@ -7,7 +7,7 @@ vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } }
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => {}), deleteItemAsync: vi.fn(async () => {}) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
-import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, findBySku, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
+import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, findBySku, progressSteps, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
 import { baseProblem } from '../src/config';
 import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters, regionFor, towDestination } from '../src/geo';
@@ -27,11 +27,13 @@ describe('hành động theo bước (khớp src/rescueFlow.ts của backend)', 
     expect(ids(job('en_route'))).toEqual(['arrive', 'navigate']);
     expect(ids(job('en_route', { latitude: null }))).toEqual(['arrive']); // khách không chia sẻ vị trí: không có dẫn đường
   });
-  test('tại chỗ: ảnh hiện trạng → chẩn đoán → báo giá; ngoài phạm vi thì báo không xử lý được', () => {
-    expect(ids(job('on_site'))[0]).toBe('photo_before');
-    expect(ids(job('on_site', { photos: [photo('before')] }))[0]).toBe('diagnose');
-    expect(ids(job('on_site', { photos: [photo('before')], diagnosis: diagnosis('repair') }))).toEqual(['quote', 'photo_before', 'diagnose', 'unresolved']);
-    expect(ids(job('on_site', { photos: [photo('before')], diagnosis: diagnosis('out_of_scope') }))).toEqual(['unresolved', 'photo_before', 'diagnose']);
+  test('tại chỗ: xác nhận xe → ảnh hiện trạng → chẩn đoán → báo giá; ngoài phạm vi thì báo không xử lý được', () => {
+    const vehicleCheck = { plateMatches: true, modelMatches: true, sceneSafe: true, note: '', checkedAt: '' };
+    expect(ids(job('on_site'))[0]).toBe('verify');
+    expect(ids(job('on_site', { vehicleCheck }))[0]).toBe('photo_before');
+    expect(ids(job('on_site', { vehicleCheck, photos: [photo('before')] }))[0]).toBe('diagnose');
+    expect(ids(job('on_site', { vehicleCheck, photos: [photo('before')], diagnosis: diagnosis('repair') }))).toEqual(['quote', 'photo_before', 'verify', 'diagnose', 'unresolved']);
+    expect(ids(job('on_site', { vehicleCheck, photos: [photo('before')], diagnosis: diagnosis('out_of_scope') }))).toEqual(['unresolved', 'photo_before', 'verify', 'diagnose']);
   });
   test('không có nút làm việc tính phí trước khi khách duyệt', () => {
     for (const s of ['on_site', 'quote_review', 'quote_sent'] as const) expect(ids(job(s, { photos: [photo('before')], diagnosis: diagnosis('repair') }))).not.toContain('parts');
@@ -242,5 +244,22 @@ describe('kéo xe về xưởng', () => {
     expect(towDestination({ branch: null, diagnosis: diag('repair'), ...at }, branches)).toBeNull();
     expect(towDestination({ branch: null, diagnosis: null, ...at }, branches)).toBeNull();
     expect(towDestination({ branch: null, diagnosis: diag('tow'), latitude: null, longitude: null }, branches)).toBeNull();
+  });
+});
+
+describe('tiến trình và xác nhận xe', () => {
+  const base = { photos: [], diagnosis: null, paymentStatus: 'none' as const, vehicleCheck: null };
+  const states = (j: Parameters<typeof progressSteps>[0]) => progressSteps(j).map((s) => s.state[0]).join('');
+  test('mới giao: bước đầu là đang làm, còn lại chưa tới', () => {
+    expect(states({ ...base, status: 'assigned' })).toBe('ctttttttt');
+  });
+  test('tới nơi: bước kế là xác nhận xe, rồi ảnh hiện trạng', () => {
+    expect(states({ ...base, status: 'on_site' })).toBe('ddctttttt');
+    const checked = { plateMatches: true, modelMatches: true, sceneSafe: true, note: '', checkedAt: '' };
+    expect(states({ ...base, status: 'on_site', vehicleCheck: checked })).toBe('dddcttttt');
+  });
+  test('xong và đã thu tiền: tất cả xong', () => {
+    expect(states({ ...base, status: 'completed', photos: [{ id: '1', stage: 'before', createdAt: '' }], paymentStatus: 'paid',
+      diagnosis: { category: 'battery', note: '', safetyNote: '', plateConfirmed: true, resolution: 'repair' } })).toBe('ddddddddd');
   });
 });

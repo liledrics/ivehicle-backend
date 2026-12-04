@@ -20,6 +20,8 @@ export type Job = {
   // Số của khách: máy chủ chỉ gửi khi ca đang chạy (từ lúc được giao tới lúc khách nghiệm thu).
   customer?: { displayName: string; phone: string | null };
   parts: UsedPart[]; partsTotalVnd: number; photos: { id: string; stage: PhotoStage; createdAt: string }[];
+  // Xác nhận xe tại hiện trường (POST /vehicle-check); null khi chưa làm.
+  vehicleCheck?: VehicleCheck | null;
   diagnosis: { category: DiagnosisCategory; note: string; safetyNote: string; plateConfirmed: boolean | null; resolution: Resolution } | null;
   quotes: Quote[]; currentQuote: Quote | null;
   amountDueVnd: number; paidVnd: number; paymentStatus: 'none' | 'pending' | 'paid' | 'over'; payments: Payment[];
@@ -37,3 +39,5 @@ export type Duty = { onDutySince: string | null; vehicle: DutyVan | null; freeVe
 
 // Chi nhánh / xưởng (GET /catalog/branches, công khai).
 export type Branch = { id: string; name: string; address: string; latitude: number; longitude: number };
+
+export type VehicleCheck = { plateMatches: boolean; modelMatches: boolean; sceneSafe: boolean; note: string; checkedAt: string };

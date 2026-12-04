@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, Image, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, api, photoSource } from '../api';
-import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, type ActionId } from '../actions';
+import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, progressSteps, type ActionId } from '../actions';
 import { directionsUrl, distanceMeters, formatDistance, towDestination } from '../geo';
 import { CATEGORY_LABEL, HINT, LINE_LABEL, PROBLEM_LABEL, RESOLUTION_LABEL, STATUS_LABEL, vnd } from '../labels';
 import { flushPending, sendOrQueue } from '../offline';
@@ -12,12 +12,12 @@ import { c, t } from '../theme';
 import { currentPosition, startTracking, stopTracking, type TrackingMode } from '../tracking';
 import { usePoll } from '../usePoll';
 import { ActionBar, Button, ErrorText, LargeTitle, NavBar, Notice, Pill, Row, Screen, Section, Sheet, Spinner, haptic } from '../ui';
-import { ArriveForm, DiagnosisForm, PartsForm, PaymentForm, QuoteForm, ReasonForm, ResultForm, ReturnPartForm } from './Forms';
+import { ArriveForm, DiagnosisForm, VerifyForm, PartsForm, PaymentForm, QuoteForm, ReasonForm, ResultForm, ReturnPartForm } from './Forms';
 import type { Branch, Coords, Job, PhotoStage, StockItem } from '../types';
 
-type Form = 'decline' | 'arrive' | 'diagnose' | 'quote' | 'extra_quote' | 'unresolved' | 'parts' | 'return_part' | 'result' | 'payment';
+type Form = 'decline' | 'arrive' | 'verify' | 'diagnose' | 'quote' | 'extra_quote' | 'unresolved' | 'parts' | 'return_part' | 'result' | 'payment';
 const FORM_TITLE: Record<Form, string> = {
-  decline: 'Từ chối ca', arrive: 'Đã đến', diagnose: 'Chẩn đoán', quote: 'Báo giá', extra_quote: 'Báo giá bổ sung', unresolved: 'Không xử lý được',
+  decline: 'Từ chối ca', arrive: 'Đã đến', verify: 'Xác nhận xe', diagnose: 'Chẩn đoán', quote: 'Báo giá', extra_quote: 'Báo giá bổ sung', unresolved: 'Không xử lý được',
   parts: 'Phụ tùng đã dùng', return_part: 'Hoàn phụ tùng về xe', result: 'Bàn giao cho khách', payment: 'Thu tiền',
 };
 const STAGE_LABEL: Record<PhotoStage, string> = { before: 'Hiện trạng', during: 'Kiểm tra', after: 'Sau xử lý' };
@@ -142,6 +142,22 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
             {gpsWarn ? <Notice tone="warn">{gpsWarn}</Notice> : null}
             {sharing && tracking === 'foreground' ? <Notice tone="warn">Vị trí chỉ được gửi khi app đang mở. Cho phép &quot;Luôn luôn&quot; trong Cài đặt để gửi cả khi khoá máy.</Notice> : null}
 
+            {OPEN_STATUSES.has(job.status) || job.status === 'completed' ? (
+              <Section title="Tiến trình">
+                {progressSteps(job).map((s) => (
+                  <Row key={s.label} label={`${s.state === 'done' ? '✓' : s.state === 'current' ? '●' : '○'}  ${s.label}`} value={s.state === 'current' ? 'Đang làm' : s.state === 'done' ? 'Xong' : ''} />
+                ))}
+              </Section>
+            ) : null}
+
+            {job.vehicleCheck ? (
+              <Section title="Xác nhận xe" footer={job.vehicleCheck.note || undefined}>
+                <Row label="Biển số" value={job.vehicleCheck.plateMatches ? 'Khớp' : 'Không khớp'} />
+                <Row label="Hãng, mẫu xe" value={job.vehicleCheck.modelMatches ? 'Đúng xe' : 'Khác'} />
+                <Row label="An toàn hiện trường" value={job.vehicleCheck.sceneSafe ? 'Đã an toàn' : 'Chưa an toàn'} />
+              </Section>
+            ) : null}
+
             <Section title="Sự cố">
               <Row label="Vấn đề" value={PROBLEM_LABEL[job.problem] ?? job.problem} />
               <Row label="Biển số" value={job.vehicle.plateNumber} tabular />
@@ -232,6 +248,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
           {form === 'decline' ? <ReasonForm label="Lý do từ chối" example="Ví dụ: xe đang hỏng, đang ở ca khác, quá xa." submit="Từ chối ca" destructive onSubmit={async (r) => { await api.decline(id, r); setForm(null); onBack(); }} />
             : form === 'unresolved' ? <ReasonForm label="Vì sao không xử lý được" example="Ví dụ: không liên lạc được khách sau 15 phút; cần đại tu, ngoài phạm vi cứu hộ." submit="Báo không xử lý được" destructive onSubmit={async (r) => { await api.unresolved(id, r, (await currentPosition()) ?? undefined); await done(); }} />
             : form === 'arrive' ? <ArriveForm distance={away} onSubmit={async (note) => { queued(await sendOrQueue({ kind: 'arrive', jobId: id, at: here, ...(note ? { note } : {}) })); await done(); }} />
+            : form === 'verify' ? <VerifyForm job={job} onSubmit={async (v) => { await api.vehicleCheck(id, v); await done(); }} />
             : form === 'diagnose' ? <DiagnosisForm job={job} onSubmit={async (d) => { await api.diagnose(id, d); await done(); }} />
             : form === 'quote' || form === 'extra_quote' ? <QuoteForm stock={stock} supplementary={form === 'extra_quote'} onSubmit={async (lines, note) => { await api.quote(id, lines, note); await done(); }} />
             : form === 'parts' ? <PartsForm stock={stock} onSubmit={async (partId, quantity) => { await api.addPart(id, partId, quantity); await done(); }} />
