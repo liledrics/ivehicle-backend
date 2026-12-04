@@ -7,7 +7,7 @@ vi.mock('expo-constants', () => ({ default: { expoConfig: { version: '1.0.0' } }
 vi.mock('expo-secure-store', () => ({ getItemAsync: vi.fn(async () => null), setItemAsync: vi.fn(async () => {}), deleteItemAsync: vi.fn(async () => {}) }));
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }));
 
-import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
+import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, findBySku, needsMe, parseVnd, validateQuantity, normalizePhone } from '../src/actions';
 import { ApiError, api, authHeaders, photoSource, setOnUnauthorized, setToken } from '../src/api';
 import { baseProblem } from '../src/config';
 import { ARRIVAL_RADIUS_M, directionsUrl, distanceMeters, regionFor } from '../src/geo';
@@ -210,5 +210,16 @@ describe('bản đồ trang chính', () => {
     expect(r.latitude).toBeCloseTo(10.8);
     expect(r.longitude).toBeCloseTo(106.7);
     expect(r.latitudeDelta).toBeCloseTo(0.28);
+  });
+});
+
+describe('quét mã phụ tùng', () => {
+  const stock = [{ part: { sku: 'BAT-45AH' }, onHand: 2 }, { part: { sku: 'FUSE-SET' }, onHand: 1 }];
+  test('khớp SKU, bỏ khoảng trắng, không phân biệt hoa thường', () => {
+    expect(findBySku(stock, ' bat-45ah\n')?.part.sku).toBe('BAT-45AH');
+  });
+  test('mã không có trên xe thì trả null', () => {
+    expect(findBySku(stock, 'TIRE-R15')).toBeNull();
+    expect(findBySku([], 'BAT-45AH')).toBeNull();
   });
 });

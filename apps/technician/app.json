@@ -58,6 +58,15 @@
           "backgroundColor": "#1D4ED8",
           "imageWidth": 200
         }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "iVehicle dùng camera để quét mã vạch phụ tùng và chụp ảnh hiện trường cho ca cứu hộ.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
       ]
     ],
     "extra": {}

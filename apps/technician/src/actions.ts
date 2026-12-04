@@ -2,7 +2,7 @@ import type { Job, JobStatus } from './types';
 
 export type ActionId =
   | 'accept' | 'decline' | 'navigate' | 'arrive' | 'photo_before' | 'diagnose' | 'quote' | 'unresolved'
-  | 'parts' | 'return_part' | 'photo_after' | 'extra_quote' | 'result' | 'payment';
+  | 'parts' | 'return_part' | 'photo_after' | 'photo_check' | 'extra_quote' | 'result' | 'payment';
 export type Action = { id: ActionId; label: string; tone: 'primary' | 'secondary' | 'danger' };
 type JobView = Pick<Job, 'status' | 'diagnosis' | 'photos' | 'parts' | 'paymentStatus' | 'latitude'>;
 
@@ -64,3 +64,9 @@ export function normalizePhone(input: string): string | null {
   const digits = input.replace(/[\s.\-()]/g, '');
   return /^(0|\+84)[0-9]{9,10}$/.test(digits) ? digits : null;
 }
+
+// Mã quét được trên phụ tùng là SKU (máy chủ lưu SKU viết hoa); bỏ khoảng trắng và không phân biệt hoa thường.
+export const findBySku = <T extends { part: { sku: string } }>(stock: T[], code: string): T | null => {
+  const sku = code.trim().toUpperCase();
+  return stock.find((s) => s.part.sku.toUpperCase() === sku) ?? null;
+};

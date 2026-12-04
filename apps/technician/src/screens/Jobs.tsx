@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
-import MapView, { Marker } from 'react-native-maps';
 import { Alert, Linking, RefreshControl, Text, View } from 'react-native';
 import { api, ApiError } from '../api';
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, needsMe } from '../actions';
 import { flushPending } from '../offline';
 import { sendSos } from '../sos';
-import { stopTracking } from '../tracking';
+import { currentPosition, stopTracking } from '../tracking';
 import { PROBLEM_LABEL, STATUS_LABEL } from '../labels';
 import { usePoll } from '../usePoll';
 import { c, t } from '../theme';
-import { regionFor } from '../geo';
-import type { Duty, DutyVan, Job } from '../types';
+import { distanceMeters, formatDistance } from '../geo';
+import { MapPanel } from '../MapPanel';
+import type { Coords, Duty, DutyVan, Job } from '../types';
 import { appVersion, privacyUrl, serverHost } from '../config';
 import { Button, ErrorText, LargeTitle, NavBar, Pill, Row, Screen, Section, Sheet, Spinner } from '../ui';
 import { PhoneForm } from './Forms';
 
-const where = (j: Job) => (j.latitude != null && j.longitude != null ? `${j.latitude.toFixed(4)}, ${j.longitude.toFixed(4)}` : 'Chưa có vị trí');
+// Có vị trí của thợ thì ghi khoảng cách tới khách, không thì toạ độ của khách.
+const where = (j: Job, here: Coords | null) => (j.latitude == null || j.longitude == null ? 'Chưa có vị trí'
+  : here ? `cách bạn ${formatDistance(distanceMeters(here, { latitude: j.latitude, longitude: j.longitude }))}` : `${j.latitude.toFixed(4)}, ${j.longitude.toFixed(4)}`);
 
 export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLogout: () => void }) {
   const { data, error, refresh } = usePoll(async () => { await flushPending(); return { jobs: await api.jobs(), duty: await api.duty() }; }, []);
@@ -23,6 +25,9 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
   const [phone, setPhone] = useState<string | null>(null); // null: chưa tải
   const [editingPhone, setEditingPhone] = useState(false);
   useEffect(() => { api.me().then((u) => setPhone(u.phone ?? '')).catch(() => {}); }, []);
+  // Vị trí hiện tại của thợ, lấy một lần khi mở và mỗi lần kéo làm mới; từ chối quyền thì bản đồ chỉ căn theo các ca.
+  const [here, setHere] = useState<Coords | null>(null);
+  useEffect(() => { void currentPosition().then(setHere); }, []);
   const jobs = [...(data?.jobs ?? [])].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const active = jobs.filter(needsMe);
   const done = jobs.filter((j) => !needsMe(j));
@@ -42,16 +47,16 @@ export function Jobs({ onOpen, onLogout }: { onOpen: (id: string) => void; onLog
           <Pill text={STATUS_LABEL[j.status]} tone={j.status === 'assigned' ? 'warn' : OPEN_STATUSES.has(j.status) ? 'ok' : j.status === 'completed' && j.paymentStatus !== 'paid' ? 'warn' : 'mute'} />
         </View>
         <Text style={[t.subhead, { color: c.label }]}>{PROBLEM_LABEL[j.problem] ?? j.problem}</Text>
-        <Text style={[t.footnote, { color: c.secondary }]} numberOfLines={1}>{[j.vehicle.manufacturer, j.vehicle.model].filter(Boolean).join(' ')} · {where(j)}</Text>
+        <Text style={[t.footnote, { color: c.secondary }]} numberOfLines={1}>{[j.vehicle.manufacturer, j.vehicle.model].filter(Boolean).join(' ')} · {where(j, here)}</Text>
       </View>
     </Row>
   );
 
   return (
-    <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); await refresh(); setPulling(false); }} />}>
+    <Screen refreshControl={<RefreshControl refreshing={pulling} onRefresh={async () => { setPulling(true); void currentPosition().then(setHere); await refresh(); setPulling(false); }} />}>
       <NavBar action="Đăng xuất" onAction={confirmLogout} />
       <LargeTitle>Ca của bạn</LargeTitle>
-      {data ? <JobsMap jobs={active} onOpen={onOpen} /> : null}
+      {data ? <JobsMap jobs={active} here={here} onOpen={onOpen} /> : null}
       {data ? <DutySection duty={data.duty} onChanged={refresh} /> : null}
       <ErrorText text={error} />
       {!data ? <Spinner label="Đang tải ca…" /> : jobs.length === 0 ? (
@@ -115,19 +120,11 @@ function DutySection({ duty, onChanged }: { duty: Duty; onChanged: () => Promise
   );
 }
 
-/** Bản đồ trang chính: vị trí của bạn và chỗ khách của các ca đang làm; chạm ghim để mở ca. Apple Maps trên iOS, không cần khoá API. */
-function JobsMap({ jobs, onOpen }: { jobs: Job[]; onOpen: (id: string) => void }) {
-  const placed = jobs.filter((j) => j.latitude != null && j.longitude != null) as (Job & { latitude: number; longitude: number })[];
-  return (
-    <View style={{ height: 240, borderRadius: 12, overflow: 'hidden', marginTop: 12 }}>
-      <MapView style={{ flex: 1 }} initialRegion={regionFor(placed)} showsUserLocation showsMyLocationButton
-        accessibilityLabel={placed.length ? `Bản đồ ${placed.length} ca đang làm` : 'Bản đồ, chưa có ca đang làm'}>
-        {placed.map((j) => (
-          <Marker key={j.id} coordinate={{ latitude: j.latitude, longitude: j.longitude }} pinColor={j.status === 'assigned' ? 'orange' : 'red'}
-            title={`${j.vehicle.plateNumber} · ${PROBLEM_LABEL[j.problem] ?? j.problem}`} description={`${STATUS_LABEL[j.status]} · chạm để mở`}
-            onCalloutPress={() => onOpen(j.id)} />
-        ))}
-      </MapView>
-    </View>
-  );
+/** Bản đồ trang chính: vị trí của bạn và chỗ khách của các ca đang làm; chạm chú thích để mở ca. */
+function JobsMap({ jobs, here, onOpen }: { jobs: Job[]; here: Coords | null; onOpen: (id: string) => void }) {
+  const pins = jobs.filter((j) => j.latitude != null && j.longitude != null).map((j) => ({
+    id: j.id, coordinate: { latitude: j.latitude!, longitude: j.longitude! }, color: j.status === 'assigned' ? 'orange' : 'red',
+    title: `${j.vehicle.plateNumber} · ${PROBLEM_LABEL[j.problem] ?? j.problem}`, description: `${STATUS_LABEL[j.status]} · ${where(j, here)} · chạm để mở`, onPress: () => onOpen(j.id),
+  }));
+  return <MapPanel pins={pins} here={here} label={pins.length ? `Bản đồ ${pins.length} ca đang làm` : 'Bản đồ, chưa có ca đang làm'} />;
 }

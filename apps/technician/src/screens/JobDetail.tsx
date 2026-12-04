@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ActionSheetIOS, Alert, Image, Linking, Platform, ScrollView, Text, View } from 'react-native';
 import { ApiError, api, photoSource } from '../api';
 import { OPEN_STATUSES, SHARE_LOCATION_STATUSES, actionsFor, type ActionId } from '../actions';
-import { directionsUrl, distanceMeters } from '../geo';
+import { directionsUrl, distanceMeters, formatDistance } from '../geo';
 import { CATEGORY_LABEL, HINT, LINE_LABEL, PROBLEM_LABEL, RESOLUTION_LABEL, STATUS_LABEL, vnd } from '../labels';
 import { flushPending, sendOrQueue } from '../offline';
 import { pickPhoto } from '../photo';
+import { MapPanel } from '../MapPanel';
 import { sendSos } from '../sos';
 import { c, t } from '../theme';
 import { currentPosition, startTracking, stopTracking, type TrackingMode } from '../tracking';
@@ -19,7 +20,7 @@ const FORM_TITLE: Record<Form, string> = {
   decline: 'Từ chối ca', arrive: 'Đã đến', diagnose: 'Chẩn đoán', quote: 'Báo giá', extra_quote: 'Báo giá bổ sung', unresolved: 'Không xử lý được',
   parts: 'Phụ tùng đã dùng', return_part: 'Hoàn phụ tùng về xe', result: 'Bàn giao cho khách', payment: 'Thu tiền',
 };
-const STAGE_LABEL: Record<PhotoStage, string> = { before: 'Hiện trạng', during: 'Hiện trường', after: 'Sau xử lý' };
+const STAGE_LABEL: Record<PhotoStage, string> = { before: 'Hiện trạng', during: 'Kiểm tra', after: 'Sau xử lý' };
 const QUOTE_STATUS: Record<string, string> = { proposed: 'chờ điều phối', sent: 'chờ khách', approved: 'khách đã duyệt', rejected: 'bị trả lại', superseded: 'đã thay' };
 const scene = (job: Job): Coords | null => (job.latitude != null && job.longitude != null ? { latitude: job.latitude, longitude: job.longitude } : null);
 
@@ -34,6 +35,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
   const [form, setForm] = useState<Form | null>(null);
   const [stock, setStock] = useState<StockItem[] | null>(null);
   const [here, setHere] = useState<Coords | null>(null);
+  useEffect(() => { void currentPosition().then((p) => setHere((h) => h ?? p)); }, []); // vị trí cho bản đồ và khoảng cách; nút "Đã đến" vẫn lấy lại vị trí mới
   const [busy, setBusy] = useState<ActionId | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tracking, setTracking] = useState<TrackingMode | null>(null);
@@ -73,7 +75,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
   }
   const queued = (result: 'sent' | 'queued') => { if (result === 'queued') setQueueNote('Mất mạng: đã lưu thao tác, sẽ tự gửi khi có mạng.'); };
   async function takePhoto(stage: PhotoStage) {
-    const photo = await pickPhoto(stage === 'before' ? 'Ảnh hiện trạng' : stage === 'after' ? 'Ảnh sau xử lý' : 'Ảnh hiện trường');
+    const photo = await pickPhoto(stage === 'before' ? 'Ảnh hiện trạng' : stage === 'after' ? 'Ảnh sau xử lý' : 'Ảnh kiểm tra');
     if (photo) await api.uploadPhoto(id, photo.blob, photo.contentType, stage);
   }
   async function openStock(next: Form) {
@@ -94,6 +96,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
       case 'arrive': setHere(null); setForm('arrive'); setHere(await currentPosition()); return;
       case 'photo_before': return run(a, () => takePhoto('before'));
       case 'photo_after': return run(a, () => takePhoto('after'));
+      case 'photo_check': return run(a, () => takePhoto('during'));
       case 'quote': case 'extra_quote': case 'parts': return openStock(a);
       default: setForm(a);
     }
@@ -111,6 +114,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
   };
   const to = job ? scene(job) : null;
   const away = to && here ? distanceMeters(here, to) : null;
+  // Ảnh kiểm tra: sau khi nhận ca và trước khi ca kết thúc (máy chủ cũng chặn ca đã kết thúc và quá 20 ảnh).
+  const canInspect = !!job && OPEN_STATUSES.has(job.status) && job.status !== 'assigned' && job.photos.length < 20;
   const done = async () => { setForm(null); await refresh(); };
 
   return (
@@ -125,6 +130,8 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
               <Pill text={STATUS_LABEL[job.status]} tone={job.status === 'assigned' ? 'warn' : OPEN_STATUSES.has(job.status) ? 'ok' : job.status === 'unresolved' ? 'danger' : 'mute'} />
             </View>
             {HINT[job.status] ? <Text style={[t.body, { color: c.secondary, marginTop: 8 }]}>{HINT[job.status]}</Text> : null}
+            {to && OPEN_STATUSES.has(job.status) ? <MapPanel height={200} here={here} label={`Bản đồ: xe khách${away != null ? `, cách bạn ${formatDistance(away)}` : ''}`}
+              pins={[{ id: 'scene', coordinate: to, color: 'red', title: `Xe khách · ${job.vehicle.plateNumber}`, description: away != null ? `Cách bạn ${formatDistance(away)} · chạm để dẫn đường` : 'Chạm để dẫn đường', onPress: () => navigate(to) }]} /> : null}
             {job.problem === 'accident' ? <Notice tone="danger">Va chạm: ưu tiên an toàn, nghe điều phối trước khi làm.</Notice> : null}
             {queueNote ? <Notice tone="warn">{queueNote}</Notice> : null}
             {gpsWarn ? <Notice tone="warn">{gpsWarn}</Notice> : null}
@@ -132,6 +139,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
 
             <Section title="Sự cố">
               <Row label="Vấn đề" value={PROBLEM_LABEL[job.problem] ?? job.problem} />
+              <Row label="Biển số" value={job.vehicle.plateNumber} tabular />
               <Row label="Xe" value={[job.vehicle.manufacturer, job.vehicle.model].filter(Boolean).join(' ') || '—'} />
               <Row label="Quãng đường" value={`${job.distanceKm.toFixed(1)} km${job.branch ? ` · ${job.branch.name}` : ''}`} tabular />
               {job.afterHours ? <Row label="Ngoài giờ" value="Có phụ phí 22:00–06:00" /> : null}
@@ -171,9 +179,10 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
               </Section>
             ) : null}
 
-            {job.photos.length ? (
-              <Section title={`Ảnh (${job.photos.length})`}>
-                <Row>
+            {job.photos.length || canInspect ? (
+              <Section title={`Ảnh (${job.photos.length})`} footer={canInspect ? 'Chụp lúc kiểm tra xe khi cần ghi lại tình trạng; tối đa 20 ảnh mỗi ca.' : undefined}>
+                {canInspect ? <Row onPress={busy ? undefined : () => { void perform('photo_check'); }} chevron><Text style={[t.body, { color: c.tint }]}>{busy === 'photo_check' ? 'Đang gửi ảnh…' : 'Chụp ảnh kiểm tra'}</Text></Row> : null}
+                {job.photos.length ? <Row>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
                     {job.photos.map((p) => (
                       <View key={p.id} style={{ gap: 4 }}>
@@ -182,7 +191,7 @@ export function JobDetailScreen({ id, onBack }: { id: string; onBack: () => void
                       </View>
                     ))}
                   </ScrollView>
-                </Row>
+                </Row> : null}
               </Section>
             ) : null}
 

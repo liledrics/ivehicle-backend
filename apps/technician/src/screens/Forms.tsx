@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Text, View } from 'react-native';
-import { normalizePhone, parseVnd, validateQuantity } from '../actions';
+import { findBySku, normalizePhone, parseVnd, validateQuantity } from '../actions';
+import { Scanner } from '../Scanner';
 import { ARRIVAL_RADIUS_M, formatDistance } from '../geo';
 import { CATEGORY_LABEL, LINE_LABEL, RESOLUTION_LABEL, vnd } from '../labels';
 import { c, t } from '../theme';
@@ -23,11 +24,20 @@ export function PartsForm({ stock, onSubmit }: { stock: StockItem[] | null; onSu
   const [quantity, setQuantity] = useState('1');
   const problem = picked ? validateQuantity(quantity, picked.onHand) : null;
   const { busy, error, setError, send } = useSend(() => onSubmit(picked!.part.id, Number(quantity)));
+  const [scanning, setScanning] = useState(false);
+  const scanned = (code: string) => {
+    setScanning(false);
+    const hit = findBySku(stock ?? [], code);
+    if (hit) { haptic.success(); setPicked(hit); setQuantity('1'); setError(null); } else { haptic.error(); setError(`Mã "${code.trim()}" không có trong kho trên xe của bạn.`); }
+  };
 
   if (!stock) return <Text style={[t.subhead, { color: c.secondary }]}>Đang tải kho trên xe…</Text>;
   if (stock.length === 0) return <Text style={[t.body, { color: c.secondary }]}>Kho trên xe của bạn đang trống. Liên hệ thủ kho để bổ sung phụ tùng.</Text>;
   return (
     <View>
+      {scanning ? <View style={{ gap: 10, marginBottom: 16 }}><Scanner onCode={scanned} /><Button label="Đóng camera" tone="tinted" onPress={() => setScanning(false)} /></View>
+        : <Button label="Quét mã phụ tùng" tone="tinted" onPress={() => { setError(null); setScanning(true); }} style={{ marginBottom: 16 }} />}
+      {!picked ? <ErrorText text={error} /> : null}
       <Section title="Chọn phụ tùng" compact>
         {stock.map((s) => (
           <Row key={s.part.id} onPress={() => { haptic.select(); setPicked(s); setQuantity('1'); setError(null); }}>
